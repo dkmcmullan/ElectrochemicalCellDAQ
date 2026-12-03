@@ -1,0 +1,6 @@
+# Normalize text files to LF in the repository.
+* text=auto
+
+# Calibration files are provenance: their SHA-256 hashes are recorded in every run.
+# Never let git convert their line endings (Windows git would turn CRLF into LF).
+calibration/** -text

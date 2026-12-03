@@ -95,6 +95,14 @@ class RunStore:
             self.db.execute("ROLLBACK")
             raise
 
+    def write_samples(self, samples: Iterable[dict]) -> None:
+        """Bulk insert in one transaction (importers; the engine uses write_scan)."""
+        cols = SAMPLE_COLUMNS
+        with self.db:
+            self.db.execute("BEGIN")
+            self.db.executemany(f"INSERT INTO samples VALUES ({','.join('?' * len(cols))})",
+                                ([_clean(s.get(c)) for c in cols] for s in samples))
+
     def write_pot_points(self, pot_points: list[PotPoint], t0: float) -> None:
         with self.db:
             self.db.executemany("INSERT INTO pot_points VALUES (?,?,?,?,?)",

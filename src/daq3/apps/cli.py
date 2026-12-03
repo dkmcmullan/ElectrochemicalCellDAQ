@@ -4,10 +4,14 @@ commands go to the engine's queue; progress is read back from the run database.
     python -m daq3 plan   --recipe recipes/quick_check.toml
     python -m daq3 run    --recipe recipes/quick_check.toml --fake --speed 200
     python -m daq3 status runs/<run folder>
+    python -m daq3 report runs/<run folder>
+    python -m daq3 compare runs/<run A> runs/<run B> [--out folder]
+    python -m daq3 import-v2 path/to/v2_run_folder [--out runs]
 """
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -49,6 +53,27 @@ def cmd_status(a) -> int:
     return 0
 
 
+def cmd_report(a) -> int:
+    from daq3.apps.report import build_report
+    out = build_report(a.run, min_pulse_s=a.min_pulse_s)
+    print(f"Report written to {out}")
+    return 0
+
+
+def cmd_compare(a) -> int:
+    from daq3.apps.report import compare_runs
+    out = compare_runs(a.run_a, a.run_b, a.out)
+    print(f"Comparison written to {out}")
+    return 0
+
+
+def cmd_import_v2(a) -> int:
+    from daq3.apps.import_v2 import import_v2
+    folder = import_v2(Path(a.v2_folder), Path(a.out))
+    print(f"Imported to {folder}")
+    return 0
+
+
 def cmd_run(a) -> int:
     engine = Engine()
     engine.start()
@@ -80,6 +105,13 @@ def cmd_run(a) -> int:
         engine.finished.wait()
     print(f"Finished: {engine.last_outcome}  ({engine.run_folder})")
     engine.commands.put(Quit())
+    if con is not None:
+        con.close()
+    if engine.run_folder and not a.no_report:
+        # Separate process: a plotting problem can never affect the run or its data.
+        r = subprocess.run([sys.executable, "-m", "daq3", "report", str(engine.run_folder)])
+        if r.returncode:
+            print("Report failed; the run data is unaffected. Retry with: python -m daq3 report", engine.run_folder)
     return 0 if engine.last_outcome == "COMPLETE" else 1
 
 
@@ -94,13 +126,25 @@ def main(argv=None) -> int:
             sp.add_argument("--runs-dir", default="runs")
             sp.add_argument("--fake", action="store_true", help="simulated instruments (no hardware)")
             sp.add_argument("--speed", type=float, default=100.0, help="fake only: simulated s per real s; 0 = flat out")
+            sp.add_argument("--no-report", action="store_true", help="skip the automatic post-run report")
     sp = sub.add_parser("status")
     sp.add_argument("run", help="run folder or run.db")
+    sp = sub.add_parser("report", help="build the post-run report in RUN/report/")
+    sp.add_argument("run")
+    sp.add_argument("--min-pulse-s", type=float, default=300.0, help="shorter current steps (ASR probes) are skipped")
+    sp = sub.add_parser("compare", help="overlay pulse-aligned traces of two runs")
+    sp.add_argument("run_a")
+    sp.add_argument("run_b")
+    sp.add_argument("--out")
+    sp = sub.add_parser("import-v2", help="convert a simpleLoopV2 run folder into a v3 run folder")
+    sp.add_argument("v2_folder")
+    sp.add_argument("--out", default="runs")
     a = ap.parse_args(argv)
     if a.cmd == "run" and not a.fake:
         print("Live hardware isn't supported yet (stage 4). Use --fake.")
         return 2
-    return {"plan": cmd_plan, "run": cmd_run, "status": cmd_status}[a.cmd](a)
+    return {"plan": cmd_plan, "run": cmd_run, "status": cmd_status, "report": cmd_report,
+            "compare": cmd_compare, "import-v2": cmd_import_v2}[a.cmd](a)
 
 
 if __name__ == "__main__":
