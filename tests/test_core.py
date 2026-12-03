@@ -1,0 +1,94 @@
+import hashlib
+import math
+
+import pytest
+
+from daq3.core.config import ConfigError, load_recipe, load_station
+from daq3.core.eis import frequencies, hfr_from_spectrum, low_freq_resistance
+from daq3.core.electrochem import ChargeCounter, capacity_C
+from daq3.core.measurements import EisPoint, PotPoint
+from daq3.core.pumps import flow_to_mA, load_pump_calibration, mA_to_flow
+from daq3.core.stats import stable, trend
+from daq3.core.thermistor import load_thermistor_calibration, resistance_for_temperature, steinhart_hart
+
+V2_THERMISTOR_SHA = "4dd6b3c2a9c13d1aa7dfb470b058da74cfe28f787a6024e3ad374b9bef51ffd0"
+
+
+def test_thermistor_file_is_byte_identical_to_v2(root):
+    raw = (root / "calibration" / "temperature_calibration.csv").read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == V2_THERMISTOR_SHA
+
+
+def test_thermistor_round_trip(station_path):
+    cfg = load_station(station_path)
+    cals, _ = load_thermistor_calibration(cfg.thermistor_calibration, cfg.agilent.slot, cfg.agilent.thermistors)
+    assert cals["sideA_inlet"].channel == 201 and cals["sideA_inlet"].sense_channel == 211
+    for t in (10.0, 22.5, 29.9):
+        r = resistance_for_temperature(cals["ambient"], t)
+        assert steinhart_hart(cals["ambient"], r) == pytest.approx(t, abs=1e-6)
+    assert math.isnan(steinhart_hart(cals["ambient"], 9.9e37))     # Agilent overload
+
+
+def test_pump_conversion_matches_v2(station_path):
+    cfg = load_station(station_path)
+    curves, _ = load_pump_calibration(cfg.pump_calibration)
+    assert curves["A"].status == "provisional" and curves["B"].status == "exact"
+    # v2: pump B 1.184761905 V across 248.8 ohm read 5.26/5.89 mL/min (mean 5.575)
+    b = curves["B"].points[0]
+    assert b[1] == pytest.approx(1000 * 1.184761905 / 248.8, rel=1e-6)
+    assert b[0] == pytest.approx(5.575, abs=1e-3)
+    kw = dict(stop_mA=0.0, max_mA=20.0, full_scale_ml_min=105.0)
+    assert flow_to_mA(curves["A"], 0, **kw).mA == 0.0
+    c = flow_to_mA(curves["A"], 8.0, **kw)
+    assert mA_to_flow(curves["A"], c.mA) == pytest.approx(8.0) and not c.extrapolated
+    assert flow_to_mA(curves["A"], 20.0, **kw).extrapolated
+    with pytest.raises(ValueError):
+        flow_to_mA(curves["A"], 200.0, **kw)
+
+
+def test_charge_counter_never_integrates_across_techniques():
+    cc = ChargeCounter()
+    cc.add([PotPoint(0, 0, 1.0, 1, "CP"), PotPoint(10, 0, 1.0, 1, "CP")])
+    cc.add([PotPoint(15, 0, 0.0, 2, "OCV"), PotPoint(20, 0, 0.0, 2, "OCV")])
+    assert cc.charge_C == pytest.approx(10.0)
+
+
+def test_capacity():
+    from daq3.core.config import Electrolyte
+    assert capacity_C(Electrolyte(0.6, 200.0, 1, 0.8)) == pytest.approx(0.6 * 0.2 * 96485.33212)
+
+
+def test_trend_and_stable():
+    t = [i * 5.0 for i in range(121)]
+    rows = [{"t_run_s": x, "y": 20 + 0.01 * x / 60} for x in t]     # 0.01 K/min
+    slope, noise = trend(t, [r["y"] for r in rows])
+    assert slope == pytest.approx(0.01) and noise < 1e-9
+    ok, reason = stable(rows, [("y", 0.005)], window_s=600, noise_limit=0.01, max_gap_s=10)
+    assert not ok and "slope" in reason
+    ok, _ = stable(rows, [("y", 0.02)], window_s=600, noise_limit=0.01, max_gap_s=10)
+    assert ok
+
+
+def test_hfr_interpolates_the_zero_crossing():
+    spec = [EisPoint(1e5, 0.050, +0.002), EisPoint(1e4, 0.046, -0.002), EisPoint(0.1, 0.12, -0.001)]
+    hfr, crossed = hfr_from_spectrum(spec)
+    assert crossed and hfr == pytest.approx(0.048)
+    assert low_freq_resistance(spec) == 0.12
+    f = frequencies(1e5, 0.1, 6)
+    assert f[0] == pytest.approx(1e5) and f[-1] == pytest.approx(0.1) and len(f) == 37
+
+
+def test_bad_config_is_rejected(tmp_path, quick_recipe):
+    bad = quick_recipe.read_text().replace('eis = "each_cycle"', 'eis = "sometimes"')
+    p = tmp_path / "bad.toml"
+    p.write_text(bad)
+    with pytest.raises(ConfigError, match="eis"):
+        load_recipe(p)
+
+
+def test_config_is_frozen(station_path):
+    cfg = load_station(station_path)
+    with pytest.raises(Exception):
+        cfg.limits.max_current_A = 5.0
+    with pytest.raises(TypeError):
+        cfg.agilent.thermistors["ambient"] = 9

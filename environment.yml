@@ -1,0 +1,22 @@
+# Keep identical to the block in the project doc daq-v3-dependencies.md.
+name: daq3
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - scipy
+  - pandas
+  - matplotlib
+  - pyside6
+  - pyqtgraph
+  - pyvisa
+  - tomli-w
+  - pytest
+  - pip
+  - pip:
+      - nicegui
+      - nidaqmx
+      - impedance
+      - import-linter
+      - -e .

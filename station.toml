@@ -1,0 +1,66 @@
+# station.toml: the bench. Edited on the Admin tab.
+# These settings change when HARDWARE changes, not between experiments.
+# Values carried over from simpleLoopV2 draft8 where they still apply.
+
+[instruments]
+visa_backend = "@ivi"
+agilent = "USB0::0x0957::0x2007::MY49003738::INSTR"
+vsp300_address = "TBD"            # fill in when the VSP-300 driver is written
+vsp300_channel = 1
+booster = true
+
+[agilent_channels]
+slot = 2                          # channels are slot*100 + local, e.g. 201
+cell_voltage = 8                  # CH208; 211-217 are the thermistor sense channels
+[agilent_channels.thermistors]    # 4-wire: sense channel = channel + 10
+sideA_inlet = 1
+sideA_outlet = 2
+sideB_inlet = 3
+sideB_outlet = 4
+ambient = 5
+sideA_tank = 6
+sideB_tank = 7
+
+[calibration]                     # paths relative to this file
+thermistors = "calibration/temperature_calibration.csv"   # v2 file, byte-identical
+pumps = "calibration/pump_calibration_mA.csv"             # converted from v2 (A provisional, B exact)
+
+[pumps]
+channels = ["cDAQ1Mod1/ao0", "cDAQ1Mod1/ao1"]   # [A = iron, B = iodine]; placeholder, take real names from NI MAX
+full_scale_ml_min = 105.0
+min_ml_min = 1.05                 # published pump minimum (warning only)
+stop_mA = 0.0                     # both pumps stop at <= 4 mA
+max_mA = 20.0
+
+[limits]
+max_current_A = 1.0               # revisit with the 10 A booster
+cell_voltage_min_V = -0.3         # also sent to the potentiostat as hard limits
+cell_voltage_max_V = 0.3
+temperature_min_C = 0.0
+temperature_max_C = 50.0
+soc_min = 0.10
+soc_max = 0.90
+voltage_agreement_V = 0.020       # VSP vs Agilent at zero current (warning)
+current_tracking_frac = 0.10
+current_tracking_abs_A = 0.005
+current_tracking_grace_s = 3.0
+max_sample_gap_s = 10.0
+
+[acquisition]
+sample_interval_s = 5.0
+preflight_samples = 10
+
+[stability]                       # thermal equilibrium (method defaults)
+window_s = 600.0
+hold_s = 120.0
+slope_K_min = 0.005
+noise_K = 0.01
+
+[ocv_stability]                   # required before each EIS sweep
+window_s = 60.0
+hold_s = 30.0
+slope_V_min = 0.0002
+noise_V = 0.0002
+
+[store]
+synchronous = "FULL"              # every scan is on disk before the next one

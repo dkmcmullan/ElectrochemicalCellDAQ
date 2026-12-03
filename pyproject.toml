@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "daq3"
+dynamic = ["version"]
+description = "DAQ v3 for the electrochemical cooling cell bench"
+requires-python = ">=3.11"
+dependencies = ["tomli-w"]
+
+[project.scripts]
+daq3 = "daq3.apps.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "daq3.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+# Layer rule: imports only point DOWN this list. `lint-imports` (and the test
+# suite) fails if anything imports upward.
+[tool.importlinter]
+root_package = "daq3"
+
+[[tool.importlinter.contracts]]
+name = "Layers: apps > engine > store > drivers > core"
+type = "layers"
+layers = [
+    "daq3.apps",
+    "daq3.engine",
+    "daq3.store",
+    "daq3.drivers",
+    "daq3.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "Store and drivers are independent of each other"
+type = "independence"
+modules = ["daq3.store", "daq3.drivers"]
