@@ -28,8 +28,18 @@ def model(params, f):
     jw = 1j * w
     z_ct = 1 / (1 / rct + q * jw ** a)
     s = np.sqrt(jw * tau)
-    z_mt = rmt * np.tanh(s) / s
-    return r0 + jw * l + z_ct + z_mt
+    return r0 + jw * l + z_ct + rmt * _tanh(s) / s
+
+
+def _tanh(s):
+    """Complex tanh that never overflows. Some numpy builds (e.g. on Windows) compute
+    tanh through exp() and overflow for Re(s) >~ 355, although tanh -> 1 there.
+    Beyond Re(s) = 20, tanh(s) equals 1 to double precision, so use 1 directly."""
+    s = np.asarray(s, dtype=complex)
+    out = np.ones_like(s)
+    small = s.real < 20
+    out[small] = np.tanh(s[small])
+    return out
 
 
 @dataclass
