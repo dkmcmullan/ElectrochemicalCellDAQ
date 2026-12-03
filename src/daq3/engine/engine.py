@@ -17,7 +17,7 @@ from pathlib import Path
 
 from daq3 import __version__
 from daq3.core.clock import FakeClock, RealClock
-from daq3.core.config import Recipe, StationConfig, as_dict, load_recipe, load_station
+from daq3.core.config import StationConfig, as_dict, load_recipe, load_station, parse_recipe
 from daq3.core.pumps import load_pump_calibration
 from daq3.core.thermistor import load_thermistor_calibration
 from daq3.engine.context import Abort, AbortRequested, Fault, Note, RunContext
@@ -32,10 +32,11 @@ __all__ = ["Engine", "StartRun", "Abort", "Note", "Quit", "execute_run", "load_e
 @dataclass(frozen=True)
 class StartRun:
     station_path: Path
-    recipe_path: Path
+    recipe_path: Path | None
     runs_dir: Path
     fake: bool = False
     speed: float = 100.0
+    recipe_text: str | None = None      # GUI: run the edited recipe without saving it first
 
 
 @dataclass(frozen=True)
@@ -43,10 +44,13 @@ class Quit:
     pass
 
 
-def load_everything(station_path, recipe_path):
-    """Station, recipe, calibrations, steps and plan. Nothing touches hardware."""
+def load_everything(station_path, recipe_path=None, recipe_text: str | None = None):
+    """Station, recipe, calibrations, steps and plan. Nothing touches hardware.
+
+    Give recipe_path, or recipe_text (TOML) for an unsaved recipe from the GUI.
+    """
     cfg = load_station(station_path)
-    recipe = load_recipe(recipe_path)
+    recipe = parse_recipe(recipe_text, "edited recipe") if recipe_text is not None else load_recipe(recipe_path)
     thermistors, therm_sha = load_thermistor_calibration(cfg.thermistor_calibration, cfg.agilent.slot,
                                                          cfg.agilent.thermistors)
     pump_curves, pump_sha = load_pump_calibration(cfg.pump_calibration)
@@ -75,14 +79,16 @@ def new_run_folder(runs_dir: Path, name: str, fake: bool) -> Path:
 
 
 def execute_run(station_path, recipe_path, runs_dir, *, fake: bool, clock=None, speed: float = 100.0,
-                commands: queue.Queue | None = None, instruments=None, on_folder=None) -> tuple[Path, str]:
+                commands: queue.Queue | None = None, instruments=None, on_folder=None,
+                recipe_text: str | None = None) -> tuple[Path, str]:
     """Run one experiment start to finish. Returns (run folder, outcome).
 
     instruments: optional (pot, scanner, pumps, extra) for tests; otherwise built from the station.
     on_folder:   optional callback with the run folder as soon as it exists (GUIs use it).
     """
     commands = commands or queue.Queue()
-    cfg, recipe, thermistors, therm_sha, curves, pump_sha, steps, p = load_everything(station_path, recipe_path)
+    cfg, recipe, thermistors, therm_sha, curves, pump_sha, steps, p = load_everything(station_path, recipe_path,
+                                                                                      recipe_text)
     if not p.ok:
         raise ValueError("Plan has problems; not starting:\n  " + "\n  ".join(p.problems))
     clock = clock or (FakeClock(speed) if fake else RealClock())
@@ -184,7 +190,8 @@ class Engine(threading.Thread):
                 try:
                     folder, self.last_outcome = execute_run(
                         cmd.station_path, cmd.recipe_path, cmd.runs_dir, fake=cmd.fake, speed=cmd.speed,
-                        commands=self.commands, on_folder=lambda f: setattr(self, "run_folder", f))
+                        commands=self.commands, on_folder=lambda f: setattr(self, "run_folder", f),
+                        recipe_text=cmd.recipe_text)
                     self.run_folder = folder
                 except Exception as e:
                     self.last_error, self.last_outcome = f"{type(e).__name__}: {e}", "NOT_STARTED"

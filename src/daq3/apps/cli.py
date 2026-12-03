@@ -7,6 +7,7 @@ commands go to the engine's queue; progress is read back from the run database.
     python -m daq3 report runs/<run folder>
     python -m daq3 compare runs/<run A> runs/<run B> [--out folder]
     python -m daq3 import-v2 path/to/v2_run_folder [--out runs]
+    python -m daq3 gui --fake
 """
 from __future__ import annotations
 
@@ -136,10 +137,18 @@ def main(argv=None) -> int:
     sp.add_argument("run_a")
     sp.add_argument("run_b")
     sp.add_argument("--out")
+    sp = sub.add_parser("gui", help="open the control window")
+    sp.add_argument("--station", default="station.toml")
+    sp.add_argument("--recipe", default="recipes/quick_check.toml")
+    sp.add_argument("--runs-dir", default="runs")
+    sp.add_argument("--fake", action="store_true", help="simulated instruments (no hardware)")
     sp = sub.add_parser("import-v2", help="convert a simpleLoopV2 run folder into a v3 run folder")
     sp.add_argument("v2_folder")
     sp.add_argument("--out", default="runs")
     a = ap.parse_args(argv)
+    if a.cmd == "gui":
+        from daq3.apps.control.window import main as gui_main
+        return gui_main(a.station, a.recipe, a.runs_dir, a.fake)
     if a.cmd == "run" and not a.fake:
         print("Live hardware isn't supported yet (stage 4). Use --fake.")
         return 2
