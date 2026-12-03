@@ -1,0 +1,53 @@
+# The draft8 experiment, as a v3 recipe.
+# [run] [cell] [electrolyte] [setup]  -> Test setup tab (WHAT)
+# [sequence] [eis]                    -> Sequence tab (WHEN)
+
+[run]
+name = "FeI_80SOC_flow_sweep"
+notes = "draft8 default: 1 A, 45 min half-cycles, 16/14/12/10/8/6/16 mL/min"
+
+[cell]
+area_cm2 = 64.0
+current_sign_for_soc_increase = 1       # verify against lead orientation
+
+[electrolyte.A]                         # iron (ferri/ferrocyanide)
+concentration_M = 0.600
+volume_ml = 200.0                       # tank + tubing + cell
+n_e = 1
+initial_soc = 0.80
+
+[electrolyte.B]                         # iodine (triiodide/iodide); excludes excess KI
+concentration_M = 0.240
+volume_ml = 200.0
+n_e = 2
+initial_soc = 0.80
+
+[setup]
+template = "flow_sweep"
+flows_ml_min = [16, 14, 12, 10, 8, 6, 16]
+cycles_per_flow = 1
+current_density_mA_cm2 = 15.625         # 1.00 A at 64 cm2
+first_soc_direction = -1                # -1 consumes ferrocyanide/triiodide
+charge_balance_tolerance_C = 1.0
+pre_pump_soak = true
+pump_startup_observe = true
+eis = "each_cycle"                      # off | each_flow | each_cycle
+
+[sequence]
+pre_pump_soak_s = 1800
+pre_pump_baseline_s = 300
+pump_startup_observe_s = 600
+half_cycle_s = 2700
+initial_equilibrate    = { min_s = 2700, timeout_s = 5400, on_timeout = "warn" }
+subsequent_equilibrate = { min_s = 1800, timeout_s = 5400, on_timeout = "warn" }
+post_eis_recovery      = { min_s = 900,  timeout_s = 2700, on_timeout = "warn" }
+inter_half_rest        = { min_s = 1800, timeout_s = 3600, on_timeout = "warn" }
+final_rest_s = 3600
+
+[eis]
+ocv_min_s = 120
+ocv_timeout_s = 900
+f_high_Hz = 100000.0                    # confirm limits with the booster attached
+f_low_Hz = 0.05
+amplitude_mV = 10.0
+points_per_decade = 8
