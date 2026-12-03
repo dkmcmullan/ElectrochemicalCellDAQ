@@ -368,8 +368,17 @@ def _sign(d: Mapping, key: str, where: str) -> int:
 
 def load_recipe(path: str | Path) -> Recipe:
     path = Path(path)
-    d, text, sha = _read(path)
-    w = path.name
+    return parse_recipe(path.read_bytes().decode("utf-8"), path.name)
+
+
+def parse_recipe(text: str, name: str = "recipe") -> Recipe:
+    """Recipe from TOML text (the GUI previews and starts runs from unsaved edits this way)."""
+    try:
+        d = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"{name}: {e}") from e
+    sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    w = name
     run = _table(d, "run", w)
     cell = _table(d, "cell", w)
     el = _table(d, "electrolyte", w)

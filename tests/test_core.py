@@ -92,3 +92,16 @@ def test_config_is_frozen(station_path):
         cfg.limits.max_current_A = 5.0
     with pytest.raises(TypeError):
         cfg.agilent.thermistors["ambient"] = 9
+
+
+def test_warburg_term_does_not_overflow():
+    """Large tau at high frequency used to overflow np.tanh on Windows numpy builds."""
+    import warnings
+    import numpy as np
+    from daq3.core.eis_fit import _tanh, model
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        z = model([0.04, 1e-8, 0.02, 0.5, 0.9, 0.05, 1e4], np.array([1e5, 1e3, 0.1]))
+        assert np.all(np.isfinite(z))
+        s = np.array([0.5 + 0.5j, 1e5 + 1e5j])
+        assert np.allclose(_tanh(s), [np.tanh(0.5 + 0.5j), 1.0])
