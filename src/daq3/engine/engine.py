@@ -94,7 +94,7 @@ def execute_run(station_path, recipe_path, runs_dir, *, fake: bool, clock=None, 
     (folder / "station.toml").write_text(cfg.source_text, encoding="utf-8")
     (folder / "recipe.toml").write_text(recipe.source_text, encoding="utf-8")
     store.write_meta({
-        "run_id": folder.name, "name": recipe.name, "notes": recipe.notes,
+        "run_id": folder.name, "name": recipe.name, "notes": recipe.notes, "area_cm2": recipe.area_cm2,
         "mode": "SIMULATION" if fake else "LIVE", "software_version": __version__,
         "started_local": datetime.now().astimezone().isoformat(timespec="seconds"),
         "station_sha256": cfg.source_sha256, "recipe_sha256": recipe.source_sha256,

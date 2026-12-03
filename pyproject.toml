@@ -7,7 +7,7 @@ name = "daq3"
 dynamic = ["version"]
 description = "DAQ v3 for the electrochemical cooling cell bench"
 requires-python = ">=3.11"
-dependencies = ["tomli-w"]
+dependencies = ["tomli-w", "numpy", "scipy", "matplotlib"]
 
 [project.scripts]
 daq3 = "daq3.apps.cli:main"

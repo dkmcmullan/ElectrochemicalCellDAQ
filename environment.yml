@@ -17,6 +17,5 @@ dependencies:
   - pip:
       - nicegui
       - nidaqmx
-      - impedance
       - import-linter
       - -e .
