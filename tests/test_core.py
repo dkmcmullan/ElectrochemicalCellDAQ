@@ -105,3 +105,25 @@ def test_warburg_term_does_not_overflow():
         assert np.all(np.isfinite(z))
         s = np.array([0.5 + 0.5j, 1e5 + 1e5j])
         assert np.allclose(_tanh(s), [np.tanh(0.5 + 0.5j), 1.0])
+
+
+def test_update_toml_keeps_comments(quick_recipe):
+    import tomllib
+    from daq3.core.config import parse_recipe, update_toml
+    text = quick_recipe.read_text()
+    assert update_toml(text, tomllib.loads(text)) == text            # no edits -> identical file
+    d = tomllib.loads(text)
+    d["sequence"]["half_cycle_s"] = 900
+    out = update_toml(text, d)
+    assert "half_cycle_s = 900" in out and out.startswith("# Short recipe")
+    assert parse_recipe(out).sequence.half_cycle_s == 900
+
+
+def test_write_pump_calibration(tmp_path):
+    from daq3.core.pumps import write_pump_calibration
+    readings = [("A", 5.0, 6.0), ("A", 5.0, 6.2), ("A", 6.0, 12.0), ("B", 5.0, 7.0), ("B", 6.0, 14.0)]
+    curves = write_pump_calibration(tmp_path / "cal.csv", readings, "SIM_MANUAL_x")
+    assert curves["A"].status == "measured" and curves["A"].points[0] == (6.1, 5.0)
+    with pytest.raises(ValueError, match="doesn't increase"):
+        write_pump_calibration(tmp_path / "bad.csv", readings + [("B", 7.0, 10.0)], "x")
+    assert not (tmp_path / "bad.csv").exists()

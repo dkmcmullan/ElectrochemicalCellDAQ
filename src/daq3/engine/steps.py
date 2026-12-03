@@ -150,6 +150,26 @@ class SetFlow(Step):
         return {"A_mA": ca.mA, "B_mA": cb.mA}
 
 
+class SetPumpCurrent(Step):
+    """Raw 4-20 mA command, bypassing the flow calibration. Manual tab / pump calibration only."""
+    kind = "set_pump_mA"
+
+    def __init__(self, a_mA: float, b_mA: float):
+        super().__init__(f"Pump current {a_mA:g}/{b_mA:g} mA")
+        self.a, self.b = a_mA, b_mA
+
+    def params(self):
+        return {"A_mA": self.a, "B_mA": self.b}
+
+    def rule(self):
+        return "immediate"
+
+    def run(self, ctx):
+        ctx.station.set_pump_mA(self.a, self.b)
+        ctx.event("INFO", "pump_mA", self.label, A_mA=self.a, B_mA=self.b, calibration_bypassed=True)
+        return {"A_mA": self.a, "B_mA": self.b}
+
+
 # --------------------------------------------------------------------------- zero-current waits
 
 class Hold(Step):

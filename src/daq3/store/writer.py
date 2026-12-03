@@ -126,6 +126,12 @@ class RunStore:
                             "VALUES (?,?,?,?,?,?,?)",
                             (t_unix, t_run_s, step_idx, level, kind, message, to_json(details or {})))
 
+    def add_step(self, idx: int, kind: str, label: str, params: dict) -> None:
+        """Append one step row (manual sessions build their step list as they go)."""
+        with self.db:
+            self.db.execute("INSERT INTO steps (idx, kind, label, params_json) VALUES (?,?,?,?)",
+                            (idx, kind, label, to_json(params)))
+
     def step_started(self, idx: int, t_unix: float, t_run_s: float) -> None:
         with self.db:
             self.db.execute("UPDATE steps SET started_unix = ?, started_run_s = ? WHERE idx = ?",

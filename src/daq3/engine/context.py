@@ -36,6 +36,18 @@ class Note:
     text: str
 
 
+@dataclass(frozen=True)
+class ManualAction:
+    """One action in a manual session, e.g. ManualAction("apply_current", {"current_A": -0.5, "duration_s": 60})."""
+    kind: str
+    params: dict
+
+
+@dataclass(frozen=True)
+class EndManual:
+    pass
+
+
 class RunContext:
     def __init__(self, station: Station, store: RunStore, cfg: StationConfig, recipe: Recipe,
                  clock, commands: queue.Queue):
@@ -55,6 +67,8 @@ class RunContext:
         self.next_sample = self.t0
         self.last_scan_t = self.t0
         self.baselines: dict = {}
+        self.accept_manual = False          # True only while a manual session is idle
+        self.pending: list = []             # manual commands waiting for the session loop
         horizon = max(cfg.stability.window_s, cfg.ocv_stability.window_s,
                       recipe.sequence.pre_pump_baseline_s)
         self._keep_s = horizon + 4 * cfg.limits.max_sample_gap_s
@@ -128,6 +142,11 @@ class RunContext:
                 raise AbortRequested()
             if isinstance(cmd, Note):
                 self.event("NOTE", "note", cmd.text)
+            elif isinstance(cmd, (ManualAction, EndManual)) and self.accept_manual:
+                self.pending.append(cmd)
+                return                       # wake the session loop now
+            elif isinstance(cmd, ManualAction):
+                self.event("WARN", "busy", f"Ignored manual '{cmd.kind}': another action is still running")
             else:
                 self.event("WARN", "ignored_command", f"Ignored {type(cmd).__name__} while a run is active")
 

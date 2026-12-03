@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import hashlib
 import tomllib
+
+import tomlkit
 from dataclasses import dataclass, fields
 from pathlib import Path
 from types import MappingProxyType
@@ -74,16 +76,6 @@ def _bool(d: Mapping, key: str, where: str) -> bool:
     if not isinstance(d.get(key), bool):
         raise ConfigError(f"{where}.{key}: expected true/false")
     return d[key]
-
-
-def _read(path: Path) -> tuple[dict, str, str]:
-    raw = Path(path).read_bytes()
-    text = raw.decode("utf-8")
-    try:
-        data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError as e:
-        raise ConfigError(f"{path}: {e}") from e
-    return data, text, hashlib.sha256(raw).hexdigest()
 
 
 # --------------------------------------------------------------------------- station
@@ -169,8 +161,18 @@ class StationConfig:
 
 def load_station(path: str | Path) -> StationConfig:
     path = Path(path)
-    d, text, sha = _read(path)
-    w = path.name
+    return parse_station(path.read_bytes().decode("utf-8"), path.name, path.parent)
+
+
+def parse_station(text: str, name: str = "station.toml", base_dir: Path | None = None) -> StationConfig:
+    """Station settings from TOML text. Calibration paths are relative to base_dir."""
+    try:
+        d = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"{name}: {e}") from e
+    sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    path = Path(base_dir or ".") / name
+    w = name
     ins = _table(d, "instruments", w)
     ch = _table(d, "agilent_channels", w)
     cal = _table(d, "calibration", w)
@@ -456,3 +458,21 @@ def as_dict(obj: Any) -> Any:
     if isinstance(obj, Path):
         return str(obj)
     return obj
+
+
+def update_toml(original_text: str, values: Mapping) -> str:
+    """Write `values` into the original TOML text, keeping its comments and layout.
+
+    Keys present in `values` are set (nested tables are updated key by key);
+    keys only in the original are left alone.
+    """
+    doc = tomlkit.parse(original_text)
+
+    def merge(target, new):
+        for k, v in new.items():
+            if isinstance(v, Mapping) and k in target and hasattr(target[k], "items"):
+                merge(target[k], v)
+            elif k not in target or target[k] != v:
+                target[k] = v
+    merge(doc, values)
+    return tomlkit.dumps(doc)
