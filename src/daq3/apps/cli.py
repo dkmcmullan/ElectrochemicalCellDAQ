@@ -8,6 +8,8 @@ commands go to the engine's queue; progress is read back from the run database.
     python -m daq3 compare runs/<run A> runs/<run B> [--out folder]
     python -m daq3 import-v2 path/to/v2_run_folder [--out runs]
     python -m daq3 gui --fake
+    python -m daq3 gui                                   # live instruments
+    python -m daq3 check agilent | pumps | vsp | all     # one instrument at a time, on the bench
 """
 from __future__ import annotations
 
@@ -116,6 +118,78 @@ def cmd_run(a) -> int:
     return 0 if engine.last_outcome == "COMPLETE" else 1
 
 
+def cmd_check(a) -> int:
+    """Connect to real instruments one at a time and show what they return. No run folder."""
+    from daq3.core.clock import RealClock
+    from daq3.core.config import load_station
+    from daq3.core.thermistor import load_extra_calibrations, load_thermistor_calibration, steinhart_hart
+    from daq3.engine.engine import make_instruments
+    cfg = load_station(a.station)
+    therm, _ = load_thermistor_calibration(cfg.thermistor_calibration, cfg.agilent.slot, cfg.agilent.thermistors)
+    extra_cals, uncal = load_extra_calibrations(cfg.thermistor_calibration, cfg.agilent.extra)
+    clock = RealClock()
+    pot, scanner, pumps, _ = make_instruments(cfg, therm, {}, clock, fake=False)
+    which = ("agilent", "pumps", "vsp") if a.what == "all" else (a.what,)
+    ok = True
+    for w in which:
+        print(f"\n=== {w} ===")
+        try:
+            if w == "agilent":
+                print(scanner.connect())
+                cals = {**therm, **extra_cals}
+                for k in range(a.scans):
+                    t0 = time.monotonic()
+                    raw = scanner.read()
+                    dt = time.monotonic() - t0
+                    print(f"-- scan {k + 1} ({dt:.2f} s)")
+                    for key, v in raw.items():
+                        name = key[2:]
+                        line = f"   {key:<24} {v:>14.6g}"
+                        if name in cals and key.startswith("R_"):
+                            line += f"   -> {steinhart_hart(cals[name], v):8.3f} °C"
+                        elif name in uncal:
+                            line += "   (no calibration yet: resistance only)"
+                        print(line)
+                    if dt > cfg.sample_interval_s:
+                        print(f"   WARNING: scan took longer than the {cfg.sample_interval_s:g} s scan interval; "
+                              "lower nplc in station.toml")
+                scanner.close()
+            elif w == "pumps":
+                print(pumps.connect())
+                if a.pump_mA is not None:
+                    print(f"Both pumps at {a.pump_mA:g} mA for {a.seconds:g} s ...")
+                    pumps.set_mA(a.pump_mA, a.pump_mA)
+                    time.sleep(a.seconds)
+                pumps.stop()
+                print(f"Pumps stopped ({cfg.pumps.stop_mA:g} mA).")
+                pumps.close()
+            elif w == "vsp":
+                print(pot.connect())
+                pot.start_ocv(a.seconds)
+                t_end = time.monotonic() + a.seconds + 3
+                n, t_first = 0, None
+                while time.monotonic() < t_end:
+                    time.sleep(1.0)
+                    for p in pot.poll():
+                        n += 1
+                        t_first = p.t_s if t_first is None else t_first
+                        print(f"   OCV  t={p.t_s - t_first:7.2f} s  Ewe={p.ewe_V * 1000:+9.3f} mV  I={p.i_A * 1000:+.4f} mA")
+                pot.stop()
+                print(f"{n} points; stop reason: {pot.stop_reason() or '-'}")
+                if n == 0:
+                    raise RuntimeError("no OCV points arrived")
+                pot.close()
+        except Exception as e:
+            ok = False
+            print(f"FAILED: {type(e).__name__}: {e}")
+            for drv in (pot, scanner, pumps):
+                try:
+                    drv.close()
+                except Exception:
+                    pass
+    return 0 if ok else 1
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="daq3", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -142,6 +216,12 @@ def main(argv=None) -> int:
     sp.add_argument("--recipe", default="recipes/quick_check.toml")
     sp.add_argument("--runs-dir", default="runs")
     sp.add_argument("--fake", action="store_true", help="simulated instruments (no hardware)")
+    sp = sub.add_parser("check", help="test one real instrument at a time (no run folder)")
+    sp.add_argument("what", choices=["agilent", "pumps", "vsp", "all"])
+    sp.add_argument("--station", default="station.toml")
+    sp.add_argument("--scans", type=int, default=3, help="agilent: number of scans")
+    sp.add_argument("--pump-mA", type=float, help="pumps: run both at this current, then stop")
+    sp.add_argument("--seconds", type=float, default=10.0, help="pumps: how long; vsp: OCV duration")
     sp = sub.add_parser("import-v2", help="convert a simpleLoopV2 run folder into a v3 run folder")
     sp.add_argument("v2_folder")
     sp.add_argument("--out", default="runs")
@@ -149,10 +229,7 @@ def main(argv=None) -> int:
     if a.cmd == "gui":
         from daq3.apps.control.window import main as gui_main
         return gui_main(a.station, a.recipe, a.runs_dir, a.fake)
-    if a.cmd == "run" and not a.fake:
-        print("Live hardware isn't supported yet (stage 4). Use --fake.")
-        return 2
-    return {"plan": cmd_plan, "run": cmd_run, "status": cmd_status, "report": cmd_report,
+    return {"check": cmd_check, "plan": cmd_plan, "run": cmd_run, "status": cmd_status, "report": cmd_report,
             "compare": cmd_compare, "import-v2": cmd_import_v2}[a.cmd](a)
 
 

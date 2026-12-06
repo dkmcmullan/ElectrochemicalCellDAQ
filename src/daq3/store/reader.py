@@ -66,3 +66,15 @@ def eis_spectra(con) -> dict[int, list[dict]]:
     for r in con.execute("SELECT * FROM eis ORDER BY step_idx, freq_Hz DESC"):
         out.setdefault(r["step_idx"], []).append(dict(r))
     return out
+
+
+def aux_since(con, t_run_s: float = -1.0) -> list[dict]:
+    """Extra logged-only channels as wide rows {t_run_s, name: value, ...}. Empty for older runs."""
+    try:
+        cur = con.execute("SELECT t_run_s, name, value FROM aux WHERE t_run_s > ? ORDER BY t_run_s", (t_run_s,))
+    except sqlite3.OperationalError:
+        return []
+    rows: dict = {}
+    for r in cur:
+        rows.setdefault(r[0], {"t_run_s": r[0]})[r[1]] = r[2]
+    return list(rows.values())
