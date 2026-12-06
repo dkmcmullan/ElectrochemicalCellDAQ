@@ -85,10 +85,17 @@ STATION_FORM: list[tuple[str, list[Field]]] = [
                      Field(("instruments", "visa_backend"), "VISA backend", "str"),
                      Field(("instruments", "vsp300_address"), "VSP-300 address", "str"),
                      Field(("instruments", "vsp300_channel"), "VSP-300 channel", "int"),
-                     Field(("instruments", "booster"), "Booster attached", "bool")]),
+                     Field(("instruments", "booster"), "Booster attached", "bool"),
+                     Field(("instruments", "potentiostat"), "Potentiostat", "choice", {"limits": ["vsp300", "none"]}),
+                     Field(("instruments", "vsp300_sdk_path"), "EC-Lab Development Package folder", "str"),
+                     Field(("instruments", "vsp300_i_range"), "VSP-300 current range", "choice",
+                           {"limits": ["booster", "1A", "100mA", "10mA", "auto"]}),
+                     Field(("instruments", "vsp300_record_dt_s"), "VSP-300 record interval", "float",
+                           {"suffix": " s"})]),
     ("Agilent channels (slot*100 + channel; thermistor sense = channel + 10)", [
         Field(("agilent_channels", "slot"), "Slot", "int"),
         Field(("agilent_channels", "cell_voltage"), "Cell voltage", "int"),
+        Field(("agilent_channels", "nplc"), "Integration time (NPLC)", "float"),
         *[Field(("agilent_channels", "thermistors", n), n.replace("_", " "), "int")
           for n in ("sideA_inlet", "sideA_outlet", "sideB_inlet", "sideB_outlet", "ambient", "sideA_tank",
                     "sideB_tank")]]),

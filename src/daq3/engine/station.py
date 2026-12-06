@@ -12,12 +12,14 @@ from daq3.drivers.interfaces import Potentiostat, Pumps, Scanner
 
 class Station:
     def __init__(self, cfg: StationConfig, pot: Potentiostat, scanner: Scanner, pumps: Pumps,
-                 clock, thermistors: dict[str, ThermistorCal], pump_curves: dict[str, PumpCurve]):
+                 clock, thermistors: dict[str, ThermistorCal], pump_curves: dict[str, PumpCurve],
+                 extra_cals: dict[str, ThermistorCal] | None = None):
         self.cfg = cfg
         self.pot, self.scanner, self.pumps = pot, scanner, pumps
         self.clock = clock
         self.thermistors = thermistors
         self.pump_curves = pump_curves
+        self.extra_cals = extra_cals or {}
         self.flow = (0.0, 0.0)
         self.pump_mA = (cfg.pumps.stop_mA, cfg.pumps.stop_mA)
 
@@ -49,6 +51,17 @@ class Station:
         s["flow_A_ml_min"], s["flow_B_ml_min"] = self.flow
         s["pump_A_mA"], s["pump_B_mA"] = self.pump_mA
         s["scan_s"] = self.clock.now() - t0
+        aux = {}
+        for x in self.cfg.agilent.extra:            # logged only; never used for safety
+            if x.kind == "VDC":
+                aux[f"V_{x.name}_V"] = raw.get(f"V_{x.name}", math.nan)
+                continue
+            ohm = raw.get(f"R_{x.name}", math.nan)
+            aux[f"R_{x.name}_ohm"] = ohm
+            cal = self.extra_cals.get(x.name)
+            if cal is not None:
+                aux[f"T_{x.name}_C"] = steinhart_hart(cal, ohm)
+        s["aux"] = aux
         return s, points
 
     def pump_commands(self, a: float, b: float) -> tuple[PumpCommand, PumpCommand]:

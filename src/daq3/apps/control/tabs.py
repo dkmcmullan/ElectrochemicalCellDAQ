@@ -217,6 +217,7 @@ class MonitorTab(QWidget):
             self.values[key] = v
         self.stamp = QLabel("")
         form.addRow("Scan time", self.stamp)
+        self.form, self.mono = form, mono          # extra channels get rows as they first appear
         box.setFixedWidth(250)
         lay = QHBoxLayout(self)
         lay.addWidget(self.glw, 1)
@@ -246,6 +247,17 @@ class MonitorTab(QWidget):
         last = rows[-1]
         for key, _, _, nd in self.LATEST:
             v = last.get(key)
+            self.values[key].setText("–" if v is None or not math.isfinite(v) else f"{v:.{nd}f}")
+        for key, v in (last.get("aux") or {}).items():
+            if key not in self.values:
+                lab = QLabel("–")
+                lab.setFont(self.mono)
+                lab.setAlignment(Qt.AlignRight)
+                unit = {"T": "°C", "R": "Ω", "V": "V"}.get(key[0], "")
+                name = key[2:].rsplit("_", 1)[0].replace("_", " ")
+                self.form.addRow(f"{name} [{unit}]", lab)
+                self.values[key] = lab
+            nd = 3 if key.startswith("T_") else (1 if key.startswith("R_") else 5)
             self.values[key].setText("–" if v is None or not math.isfinite(v) else f"{v:.{nd}f}")
         self.stamp.setText(datetime.fromtimestamp(last["t_unix"]).strftime("%H:%M:%S") if last.get("t_unix") else "")
 

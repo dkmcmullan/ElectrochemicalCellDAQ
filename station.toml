@@ -5,13 +5,18 @@
 [instruments]
 visa_backend = "@ivi"
 agilent = "USB0::0x0957::0x2007::MY49003738::INSTR"
-vsp300_address = "TBD"            # fill in when the VSP-300 driver is written
+potentiostat = "vsp300"           # "none" = temperatures + pumps only (Manual sessions), no current or EIS
+vsp300_address = "TBD"            # "USB0", or the instrument's IP address over Ethernet
 vsp300_channel = 1
 booster = true
+vsp300_sdk_path = 'C:\EC-Lab Development Package'   # where kbio/ and EClib64.dll are (searched recursively)
+vsp300_i_range = "booster"        # booster | 1A | 100mA | 10mA | auto  (CP and EIS current range)
+vsp300_record_dt_s = 1.0          # potentiostat's own data stream: one point per this many seconds
 
 [agilent_channels]
 slot = 2                          # channels are slot*100 + local, e.g. 201
 cell_voltage = 8                  # CH208; 211-217 are the thermistor sense channels
+nplc = 1.0                        # integration time in power-line cycles (higher = quieter, slower scans)
 [agilent_channels.thermistors]    # 4-wire: sense channel = channel + 10
 sideA_inlet = 1
 sideA_outlet = 2
@@ -20,6 +25,15 @@ sideB_outlet = 4
 ambient = 5
 sideA_tank = 6
 sideB_tank = 7
+
+# Logged-only channels (never used for safety): full channel numbers, any slot.
+# kind: RES = 2-wire ohms, FRES = 4-wire ohms (sense = channel + 10), VDC = DC volts.
+# A thermistor gets a temperature column too once the calibration CSV has a row for its channel.
+[agilent_channels.extra]
+# jacketA_in  = { channel = 301, kind = "RES" }
+# jacketA_out = { channel = 302, kind = "RES" }
+# jacketB_in  = { channel = 303, kind = "RES" }
+# jacketB_out = { channel = 304, kind = "RES" }
 
 [calibration]                     # paths relative to this file
 thermistors = "calibration/temperature_calibration.csv"   # v2 file, byte-identical

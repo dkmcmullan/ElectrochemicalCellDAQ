@@ -84,3 +84,30 @@ def load_thermistor_calibration(path: Path, slot: int,
             raise ValueError(f"{path.name}: non-finite coefficients on channel {ch}")
         cals[name] = cal
     return cals, sha
+
+
+def load_extra_calibrations(path: Path, extras) -> tuple[dict[str, ThermistorCal], list[str]]:
+    """Calibrations for logged-only extra channels, matched by measurement_channel.
+
+    Unlike the main thermistors, a missing row is not an error: that channel is
+    logged as resistance only, and can be converted later once it is calibrated.
+    Returns ({name: cal}, [names without a calibration]).
+    """
+    rows = list(csv.DictReader(Path(path).read_bytes().decode("utf-8-sig").splitlines()))
+    by_channel = {int(r["measurement_channel"]): r for r in rows}
+    cals, missing = {}, []
+    for x in extras:
+        if x.kind == "VDC":
+            continue
+        row = by_channel.get(x.channel)
+        if row is None or row["model"].strip().lower() != "steinhart_hart":
+            missing.append(x.name)
+            continue
+        sense = row.get("sense_channel") or x.channel
+        cals[x.name] = ThermistorCal(
+            name=x.name, channel=x.channel, sense_channel=int(float(sense)),
+            c0=float(row["coefficient_0"]), c1=float(row["coefficient_1"]), c2=float(row["coefficient_2"]),
+            rms_error_C=float(row["rms_error_C"]), max_abs_error_C=float(row["max_abs_error_C"]),
+            reference_min_C=float(row["reference_min_C"]), reference_max_C=float(row["reference_max_C"]),
+        )
+    return cals, missing
