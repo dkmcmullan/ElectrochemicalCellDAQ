@@ -24,6 +24,9 @@ from typing import Any, Mapping
 THERMISTOR_NAMES = ("sideA_inlet", "sideA_outlet", "sideB_inlet", "sideB_outlet",
                     "ambient", "sideA_tank", "sideB_tank")
 EIS_MODES = ("off", "each_flow", "each_cycle")
+POTENTIOSTATS = ("vsp300", "none")
+EXTRA_KINDS = ("RES", "FRES", "VDC")          # 2-wire ohms, 4-wire ohms, DC volts
+VSP_I_RANGES = ("booster", "1A", "100mA", "10mA", "auto")
 TIMEOUT_ACTIONS = ("warn", "abort")
 
 
@@ -88,6 +91,18 @@ class Instruments:
     vsp300_channel: int
     booster: bool
     pump_channels: tuple[str, str]
+    potentiostat: str = "vsp300"            # "none" = run without one (temperatures + pumps only)
+    vsp300_sdk_path: str = r"C:\EC-Lab Development Package"
+    vsp300_i_range: str = "booster"
+    vsp300_record_dt_s: float = 1.0
+
+
+@dataclass(frozen=True)
+class ExtraChannel:
+    """A logged-only Agilent channel (e.g. a water-jacket thermistor). Never used for safety."""
+    name: str
+    channel: int                        # full channel number, e.g. 301
+    kind: str                           # RES | FRES | VDC
 
 
 @dataclass(frozen=True)
@@ -95,6 +110,8 @@ class AgilentChannels:
     slot: int
     thermistors: Mapping[str, int]      # name -> local channel (1..10); sense = local + 10
     cell_voltage: int
+    nplc: float = 1.0
+    extra: tuple[ExtraChannel, ...] = ()
 
     def channel(self, local: int) -> int:
         return self.slot * 100 + local
@@ -192,6 +209,26 @@ def parse_station(text: str, name: str = "station.toml", base_dir: Path | None =
     if len(set(used)) != len(used):
         raise ConfigError(f"{w}: duplicate Agilent channels (thermistor sense = channel + 10)")
 
+    extras = []
+    slot_ = _num(ch, "slot", f"{w}.agilent_channels", lo=1, hi=3, integer=True)
+    full_used = {slot_ * 100 + x for x in used}
+    ex = ch.get("extra", {})
+    if not isinstance(ex, dict):
+        raise ConfigError(f"{w}.agilent_channels.extra: expected a table of name = {{ channel = 301, kind = \"RES\" }}")
+    for nm, spec in ex.items():
+        wx = f"{w}.agilent_channels.extra.{nm}"
+        if not nm.isidentifier() or nm in THERMISTOR_NAMES:
+            raise ConfigError(f"{wx}: name must be a plain identifier and not a main thermistor name")
+        if not isinstance(spec, dict):
+            raise ConfigError(f"{wx}: expected {{ channel = 301, kind = \"RES\" }}")
+        c = _num(spec, "channel", wx, lo=101, hi=399, integer=True)
+        kind = _str(spec, "kind", wx, choices=EXTRA_KINDS)
+        need = [c, c + 10] if kind == "FRES" else [c]
+        if any(x in full_used for x in need):
+            raise ConfigError(f"{wx}: channel {c} is already in use")
+        full_used.update(need)
+        extras.append(ExtraChannel(nm, c, kind))
+
     pump_ch = pumps.get("channels")
     if not (isinstance(pump_ch, list) and len(pump_ch) == 2 and len(set(pump_ch)) == 2):
         raise ConfigError(f"{w}.pumps.channels: need two distinct channel names [A, B]")
@@ -229,11 +266,17 @@ def parse_station(text: str, name: str = "station.toml", base_dir: Path | None =
             vsp300_channel=_num(ins, "vsp300_channel", w, lo=1, integer=True),
             booster=_bool(ins, "booster", w),
             pump_channels=(pump_ch[0], pump_ch[1]),
+            potentiostat=_str(ins, "potentiostat", w, choices=POTENTIOSTATS, default="vsp300"),
+            vsp300_sdk_path=_str(ins, "vsp300_sdk_path", w, default=r"C:\EC-Lab Development Package"),
+            vsp300_i_range=_str(ins, "vsp300_i_range", w, choices=VSP_I_RANGES, default="booster"),
+            vsp300_record_dt_s=_num(ins, "vsp300_record_dt_s", w, positive=True, default=1.0),
         ),
         agilent=AgilentChannels(
             slot=_num(ch, "slot", w, lo=1, hi=3, integer=True),
             thermistors=MappingProxyType(dict(zip(THERMISTOR_NAMES, locals_))),
             cell_voltage=v_ch,
+            nplc=_num(ch, "nplc", f"{w}.agilent_channels", lo=0.02, hi=200, default=1.0),
+            extra=tuple(extras),
         ),
         thermistor_calibration=(path.parent / _str(cal, "thermistors", w)).resolve(),
         pump_calibration=(path.parent / _str(cal, "pumps", w)).resolve(),

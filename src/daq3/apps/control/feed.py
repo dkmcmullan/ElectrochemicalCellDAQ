@@ -40,6 +40,9 @@ class RunFeed:
             return [], [], False
         try:
             new_s = reader.samples_since(self.con, self._last_t)
+            aux = {r.pop("t_run_s"): r for r in reader.aux_since(self.con, self._last_t)} if new_s else {}
+            for r in new_s:
+                r["aux"] = aux.get(r["t_run_s"], {})
             new_e = reader.events_since(self.con, self._last_event)
             self.status = reader.status(self.con)
             steps = reader.steps(self.con)

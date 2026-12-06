@@ -19,8 +19,9 @@ from daq3 import __version__
 from daq3.core.clock import FakeClock, RealClock
 from daq3.core.config import StationConfig, as_dict, load_recipe, load_station, parse_recipe
 from daq3.core.pumps import load_pump_calibration
-from daq3.core.thermistor import load_thermistor_calibration
+from daq3.core.thermistor import load_extra_calibrations, load_thermistor_calibration
 from daq3.core.electrochem import soc
+from daq3.drivers.null import NoPotentiostat
 from daq3.engine.context import Abort, AbortRequested, EndManual, Fault, ManualAction, Note, RunContext
 from daq3.engine.planning import plan
 from daq3.engine.station import Station
@@ -63,11 +64,25 @@ def load_everything(station_path, recipe_path=None, recipe_text: str | None = No
 
 
 def make_instruments(cfg: StationConfig, thermistors, pump_curves, clock, fake: bool, seed: int = 1):
+    """(potentiostat, scanner, pumps, extra). Drivers import their vendor libraries only in connect()."""
     if fake:
         from daq3.drivers.fake import FakeBench, FakePotentiostat, FakePumps, FakeScanner
         bench = FakeBench(clock, thermistors, pump_curves, seed=seed)
-        return FakePotentiostat(bench), FakeScanner(bench), FakePumps(bench, cfg.pumps.stop_mA), bench
-    raise NotImplementedError("Real instrument drivers arrive in a later stage; use fake=True for now.")
+        return FakePotentiostat(bench), FakeScanner(bench, cfg.agilent.extra), FakePumps(bench, cfg.pumps.stop_mA), bench
+    from daq3.drivers.agilent_34972a import Agilent34972A
+    from daq3.drivers.ni_pumps import NiCurrentPumps
+    ins, ch = cfg.instruments, cfg.agilent
+    if ins.potentiostat == "none":
+        from daq3.drivers.null import NoPotentiostat
+        pot = NoPotentiostat()
+    else:
+        from daq3.drivers.biologic_vsp300 import VSP300
+        pot = VSP300(ins.vsp300_address, ins.vsp300_channel, ins.vsp300_sdk_path, clock,
+                     i_range=ins.vsp300_i_range, record_dt_s=ins.vsp300_record_dt_s)
+    scanner = Agilent34972A(ins.agilent, ins.visa_backend, ch.slot, dict(ch.thermistors), ch.cell_voltage,
+                            extras=ch.extra, nplc=ch.nplc)
+    pumps = NiCurrentPumps(ins.pump_channels, cfg.pumps.stop_mA, cfg.pumps.max_mA)
+    return pot, scanner, pumps, None
 
 
 def new_run_folder(runs_dir: Path, name: str, fake: bool) -> Path:
@@ -88,6 +103,10 @@ def _prepare(station_path, recipe_path, recipe_text, runs_dir, *, fake, clock, s
                                                                                       recipe_text)
     if mode == "run" and not p.ok:
         raise ValueError("Plan has problems; not starting:\n  " + "\n  ".join(p.problems))
+    if mode == "run" and not fake and cfg.instruments.potentiostat == "none":
+        raise ValueError("station.toml has potentiostat = \"none\": recipes need a potentiostat. "
+                         "Use a Manual session for temperatures and pumps only.")
+    extra_cals, extra_uncal = load_extra_calibrations(cfg.thermistor_calibration, cfg.agilent.extra)
     clock = clock or (FakeClock(speed) if fake else RealClock())
     name = recipe.name if mode == "run" else f"MANUAL_{recipe.name}"
     folder = new_run_folder(runs_dir, name, fake)
@@ -118,8 +137,11 @@ def _prepare(station_path, recipe_path, recipe_text, runs_dir, *, fake, clock, s
     pot, scanner, pumps, extra = instruments or make_instruments(cfg, thermistors, curves, clock, fake)
     if fake and hasattr(extra, "charge"):
         extra.charge = initial_charge_C          # fake cell starts at the same state of charge
-    station = Station(cfg, pot, scanner, pumps, clock, thermistors, curves)
+    station = Station(cfg, pot, scanner, pumps, clock, thermistors, curves, extra_cals)
     ctx = RunContext(station, store, cfg, recipe, clock, commands)
+    if extra_uncal:
+        ctx.event("INFO", "extra_uncalibrated", "No calibration row for extra channel(s) "
+                  f"{', '.join(extra_uncal)}: logging resistance only", channels=extra_uncal)
     ctx.charge.charge_C = initial_charge_C
     return cfg, recipe, steps, p, folder, store, station, ctx, clock
 
@@ -199,6 +221,7 @@ def execute_run(station_path, recipe_path, runs_dir, *, fake: bool, clock=None, 
 
 # --------------------------------------------------------------------------- manual sessions
 
+
 MANUAL_KINDS = ("set_flow", "set_pump_mA", "apply_current", "return_charge", "eis")
 
 
@@ -214,6 +237,8 @@ def build_manual_step(a: ManualAction, ctx: RunContext):
             if not (0 <= mA <= 4.0 or 4.0 < mA <= cfg.pumps.max_mA):
                 raise ValueError(f"Pump {name}: {mA:g} mA is outside 0-{cfg.pumps.max_mA:g} mA")
         return SetPumpCurrent(float(p["A_mA"]), float(p["B_mA"]))
+    if a.kind in ("eis", "apply_current", "return_charge") and isinstance(ctx.station.pot, NoPotentiostat):
+        raise ValueError("no potentiostat is configured (station.toml: potentiostat = \"none\")")
     if a.kind == "eis":
         return Eis(recipe.eis, "Manual EIS")
     if a.kind in ("apply_current", "return_charge"):

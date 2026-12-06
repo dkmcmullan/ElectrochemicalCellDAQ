@@ -1,7 +1,7 @@
 # DAQ v3: electrochemical cell bench
 
-Stages 1–3 of the v3 rebuild: core, fake instruments, database, engine, command-line runner,
-post-run report, v2 import and the full control window. No real instrument drivers yet. Design and dependencies live in the
+Stages 1–4 of the v3 rebuild: core, fake instruments, database, engine, command-line runner,
+post-run report, v2 import, the full control window, and (stage 4) the real instrument drivers. Design and dependencies live in the
 "Brayton Electrochemical Cycle" project docs (`daq-v3-design.md`, `daq-v3-dependencies.md`).
 
 ## Quick start (any computer, no hardware)
@@ -33,7 +33,7 @@ Imports only point **down** this list. `lint-imports` (also run by `pytest`) fai
 | apps | `src/daq3/apps/` | `cli.py`; `control/` (the control window); `report/` (post-run figures and tables); `import_v2.py`. Web viewer later. Apps send commands to the engine and read the database. |
 | engine | `src/daq3/engine/` | `engine.py` runs a whole experiment; `steps.py` holds the step types; `templates.py` turns a recipe into steps; `planning.py` previews them; `context.py` has `tick()`, the one place a scan happens; `safety.py`; `station.py` owns the instruments. |
 | store | `src/daq3/store/` | `writer.py`: the only code that writes a run DB. `reader.py`: read-only access for everyone else. |
-| drivers | `src/daq3/drivers/` | `interfaces.py` lists what each instrument must do; `fake.py` simulates the bench. Real drivers come in stage 4. |
+| drivers | `src/daq3/drivers/` | `interfaces.py` lists what each instrument must do; `fake.py` simulates the bench; `agilent_34972a.py` (pyvisa), `ni_pumps.py` (nidaqmx), `biologic_vsp300.py` (BioLogic kbio), `null.py` (no potentiostat). |
 | core | `src/daq3/core/` | Pure functions and frozen settings: `config.py`, `thermistor.py`, `pumps.py`, `electrochem.py`, `stats.py`, `eis.py`, `measurements.py`, `clock.py`, `display.py`. |
 
 **Settings:** `station.toml` describes the bench (Admin tab). `recipes/*.toml` describe experiments (Test setup + Sequence tabs). Saving from the GUI keeps the files' comments (tomlkit).
@@ -41,6 +41,27 @@ Imports only point **down** this list. `lint-imports` (also run by `pytest`) fai
 **Calibrations:**
 - `calibration/temperature_calibration.csv` is the v2 file, byte-identical (SHA-256 `4dd6b3c2…`).
 - `calibration/pump_calibration_mA.csv` was converted from `v2_pump_calibration.csv` by `tools/migrate_v2_pump_cal.py`. Pump B's conversion is exact. Pump A's is provisional until it's recalibrated on its current input.
+
+## Live hardware (lab PC)
+
+Leave off `--fake` and the same commands drive the real bench: `python -m daq3 gui`, `python -m daq3 run --recipe ...`.
+
+- **Agilent 34972A** over VISA. Main thermistors are 4-wire, plus the cell voltage. Extra logged-only channels (e.g. water-jacket
+  thermistors as 2-wire resistance) go under `[agilent_channels.extra]` in `station.toml`. They're saved in the `aux` table and
+  `aux.csv`, show up under "Latest scan", and get a temperature once the calibration CSV has a row for their channel.
+- **Pumps:** NI current-output module through `nidaqmx`. Channel names come from NI MAX.
+- **VSP-300:** BioLogic's `kbio` wrapper from the EC-Lab Development Package, found under `vsp300_sdk_path`. **Close EC-Lab first.**
+  CP runs as `cplimit`, so the instrument itself enforces the duration and the voltage limits. Set `potentiostat = "none"` to run
+  Manual sessions (temperatures and pumps) without a potentiostat.
+
+Bring the bench up one instrument at a time (no run folder is made):
+```bash
+python -m daq3 check agilent                    # 3 scans: every channel, resistance -> °C, scan time
+python -m daq3 check pumps --pump-mA 8 --seconds 15
+python -m daq3 check vsp --seconds 10           # OCV only, no current
+python tools/vsp300_check.py                    # the VSP-300 alone, without daq3 (OCV + CP at 0 A)
+```
+Then open a Manual session in the GUI to exercise the actions with logging and safety checks.
 
 ## The control window
 

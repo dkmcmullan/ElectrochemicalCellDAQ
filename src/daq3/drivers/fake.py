@@ -206,8 +206,9 @@ class FakePotentiostat:
 class FakeScanner:
     SCAN_TIME_S = 0.8     # the real 34972A takes about this long for 8 channels
 
-    def __init__(self, bench: FakeBench):
+    def __init__(self, bench: FakeBench, extras=()):
         self.b = bench
+        self.extras = tuple(extras)
 
     def connect(self) -> dict:
         return {"scanner": "FAKE Agilent 34972A (simulation)"}
@@ -226,6 +227,13 @@ class FakeScanner:
                 t += 60.0
             out[f"R_{name}"] = resistance_for_temperature(cal, t)
         out["V_cell"] = self.b.voltage() + self.b.rng.gauss(0, 20e-6)
+        cal = next(iter(self.b.cals.values()))
+        for k, x in enumerate(self.extras):           # extras: water-jacket-like temperatures
+            if x.kind == "VDC":
+                out[f"V_{x.name}"] = self.b.rng.gauss(0, 1e-5)
+            else:
+                t = temps["sideA_tank" if k % 2 == 0 else "sideB_tank"] - 0.3 + 0.1 * (k // 2)
+                out[f"R_{x.name}"] = resistance_for_temperature(cal, t + self.b.rng.gauss(0, 0.002))
         return out
 
     def close(self) -> None:

@@ -22,6 +22,7 @@ CREATE TABLE steps      (idx INTEGER PRIMARY KEY, kind TEXT, label TEXT, params_
                          started_unix REAL, ended_unix REAL, started_run_s REAL, ended_run_s REAL,
                          outcome TEXT, result_json TEXT);
 CREATE TABLE samples    ({", ".join(f'"{c}"' for c in SAMPLE_COLUMNS)});
+CREATE TABLE aux        (t_run_s REAL, name TEXT, value REAL);   -- extra logged-only channels, long format
 CREATE TABLE pot_points (t_run_s REAL, ewe_V REAL, i_A REAL, technique_id INTEGER, technique TEXT);
 CREATE TABLE eis        (step_idx INTEGER, freq_Hz REAL, re_ohm REAL, im_ohm REAL);
 CREATE TABLE events     (id INTEGER PRIMARY KEY, t_unix REAL, t_run_s REAL, step_idx INTEGER,
@@ -30,6 +31,7 @@ CREATE TABLE status     (id INTEGER PRIMARY KEY CHECK (id = 1), engine_state TEX
                          step_label TEXT, waiting_for TEXT, heartbeat_unix REAL, t_run_s REAL,
                          warning_count INTEGER, last_warning TEXT, last_fault TEXT, outcome TEXT);
 CREATE INDEX samples_t ON samples (t_run_s);
+CREATE INDEX aux_t ON aux (t_run_s);
 CREATE INDEX pot_t ON pot_points (t_run_s);
 CREATE INDEX events_t ON events (t_unix);
 """
@@ -80,7 +82,8 @@ class RunStore:
                  for s in steps])
 
     # ---- every scan (one transaction)
-    def write_scan(self, sample: dict, pot_points: list[PotPoint], t0: float, status: dict) -> None:
+    def write_scan(self, sample: dict, pot_points: list[PotPoint], t0: float, status: dict,
+                   aux: dict | None = None) -> None:
         cols = SAMPLE_COLUMNS
         self.db.execute("BEGIN")
         try:
@@ -89,6 +92,9 @@ class RunStore:
             self.db.executemany("INSERT INTO pot_points VALUES (?,?,?,?,?)",
                                 [(p.t_s - t0, _clean(p.ewe_V), _clean(p.i_A), p.technique_id, p.technique)
                                  for p in pot_points])
+            if aux:
+                self.db.executemany("INSERT INTO aux VALUES (?,?,?)",
+                                    [(sample.get("t_run_s"), k, _clean(v)) for k, v in aux.items()])
             self._status(status)
             self.db.execute("COMMIT")
         except BaseException:
@@ -160,6 +166,18 @@ class RunStore:
                     w.writerows(cur)
             except Exception as e:
                 errors.append(f"{table}.csv: {e}")
+        try:
+            names = [r[0] for r in self.db.execute("SELECT DISTINCT name FROM aux ORDER BY name")]
+            if names:
+                rows: dict = {}
+                for t, n, v in self.db.execute("SELECT t_run_s, name, value FROM aux ORDER BY t_run_s"):
+                    rows.setdefault(t, {})[n] = v
+                with (self.folder / "aux.csv").open("w", newline="", encoding="utf-8") as f:
+                    w = csv.writer(f)
+                    w.writerow(["t_run_s", *names])
+                    w.writerows([t, *(r.get(n) for n in names)] for t, r in rows.items())
+        except Exception as e:
+            errors.append(f"aux.csv: {e}")
         return errors
 
     def close(self) -> None:

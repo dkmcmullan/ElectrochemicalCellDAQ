@@ -98,6 +98,7 @@ class RunContext:
         q = self.charge.charge_C
         sign = self.recipe.current_sign_for_soc_increase
         now = s.pop("t_engine")
+        aux = s.pop("aux", {})
         gap = now - self.last_scan_t
         self.last_scan_t = now
         s.update(t_unix=self.clock.unix(), t_run_s=now - self.t0, step_idx=self.step_idx,
@@ -116,7 +117,7 @@ class RunContext:
         self.store.write_scan(s, points, self.t0, dict(
             engine_state="RUNNING", step_idx=self.step_idx, step_label=self.step_label,
             waiting_for=waiting_for, heartbeat_unix=s["t_unix"], t_run_s=s["t_run_s"],
-            warning_count=self.warning_count, last_warning=self.last_warning))
+            warning_count=self.warning_count, last_warning=self.last_warning), aux=aux)
 
         self.history.append(s)
         while self.history and s["t_run_s"] - self.history[0]["t_run_s"] > self._keep_s:
