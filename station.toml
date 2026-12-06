@@ -25,7 +25,6 @@ sideB_outlet = 4
 ambient = 5
 sideA_tank = 6
 sideB_tank = 7
-
 [agilent_channels.extra]
 jacketA_in  = { channel = 209, kind = "RES" }
 jacketA_out = { channel = 210, kind = "RES" }
