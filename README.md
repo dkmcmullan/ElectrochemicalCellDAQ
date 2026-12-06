@@ -1,7 +1,7 @@
 # DAQ v3: electrochemical cell bench
 
-Stages 1–3a of the v3 rebuild: core, fake instruments, database, engine, command-line runner,
-post-run report, v2 import and the control window. No Admin/Manual tabs or real instrument drivers yet. Design and dependencies live in the
+Stages 1–3 of the v3 rebuild: core, fake instruments, database, engine, command-line runner,
+post-run report, v2 import and the full control window. No real instrument drivers yet. Design and dependencies live in the
 "Brayton Electrochemical Cycle" project docs (`daq-v3-design.md`, `daq-v3-dependencies.md`).
 
 ## Quick start (any computer, no hardware)
@@ -9,7 +9,7 @@ post-run report, v2 import and the control window. No Admin/Manual tabs or real 
 ```bash
 conda env create -f environment.yml      # once
 conda activate daq3
-pytest                                   # 25 tests, about 15 s
+pytest                                   # 34 tests, about 30 s
 
 python -m daq3 gui --fake                               # the control window, simulated instruments
 
@@ -36,7 +36,7 @@ Imports only point **down** this list. `lint-imports` (also run by `pytest`) fai
 | drivers | `src/daq3/drivers/` | `interfaces.py` lists what each instrument must do; `fake.py` simulates the bench. Real drivers come in stage 4. |
 | core | `src/daq3/core/` | Pure functions and frozen settings: `config.py`, `thermistor.py`, `pumps.py`, `electrochem.py`, `stats.py`, `eis.py`, `measurements.py`, `clock.py`, `display.py`. |
 
-**Settings:** `station.toml` describes the bench (Admin tab). `recipes/*.toml` describe experiments (Test setup + Sequence tabs).
+**Settings:** `station.toml` describes the bench (Admin tab). `recipes/*.toml` describe experiments (Test setup + Sequence tabs). Saving from the GUI keeps the files' comments (tomlkit).
 
 **Calibrations:**
 - `calibration/temperature_calibration.csv` is the v2 file, byte-identical (SHA-256 `4dd6b3c2…`).
@@ -50,6 +50,13 @@ Imports only point **down** this list. `lint-imports` (also run by `pytest`) fai
 - **Test setup**: what the experiment is. **Sequence**: when things happen (minutes), with the step list regenerating as you type. Problems block Start. Both save to the same recipe file.
 - **Live monitor**: stacked plots (one y-axis each), current-on periods shaded, latest values on the right.
 - **Event log**: every event; notes typed here are saved into the run with a timestamp.
+- **Manual**: a manual session scans and logs continuously into its own `MANUAL_…` run folder. Set pump flows,
+  apply a current for N seconds, return the net charge to zero (starting from the last run's final charge if you
+  like), run EIS, and calibrate the pumps (command currents, type the display readings, save a new calibration).
+  Every action runs as a step with the same safety checks as a recipe; unsafe requests are refused and logged.
+- **Admin**: edits `station.toml` (addresses, channel map, calibration files, limits, stability criteria) and
+  shows calibration status. Changes are validated before saving, comments in the file are kept, and unsaved
+  changes block Start.
 - **Open run…** shows any run folder (finished, imported from v2, or still going) without touching it.
 
 The window gets its data by reading `run.db`, the same way the web viewer will. When a run ends, the report is built in a separate process.
@@ -82,6 +89,6 @@ samples = pd.read_sql("SELECT * FROM samples", con)
 - [x] Stage 1: core, fake instruments, store, engine, CLI, tests
 - [x] Stage 2: post-run report (figures, pulses.csv, EIS fits + health metrics, run comparison), v2 import
 - [x] Stage 3a: control window: status bar + ABORT, Test setup, Sequence (timing + live step list), Live monitor, Event log + notes, Open run
-- [ ] Stage 3b: Admin and Manual tabs (manual sessions in the engine)
+- [x] Stage 3b: Admin tab (station.toml) and Manual tab (manual sessions, pump calibration)
 - [ ] NiceGUI web viewer
 - [ ] Stage 4: real drivers (Agilent 34972A → cDAQ current output → VSP-300)

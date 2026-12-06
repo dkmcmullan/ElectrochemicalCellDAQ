@@ -80,3 +80,35 @@ def mA_to_flow(curve: PumpCurve, mA: float) -> float:
     i = next((k for k in range(1, len(pts)) if mA <= pts[k][1]), len(pts) - 1)
     (f0, m0), (f1, m1) = pts[i - 1], pts[i]
     return max(0.0, f0 + (f1 - f0) * (mA - m0) / (m1 - m0))
+
+
+CSV_FIELDS = ("pump", "mA", "flow_ml_min_display", "n_readings", "status", "conversion",
+              "source_file", "source_sha256", "source_command_V", "source_mode")
+
+
+def write_pump_calibration(path: Path, readings: list[tuple[str, float, float]], source: str) -> dict[str, PumpCurve]:
+    """Write a measured calibration from (pump, mA, display flow) readings.
+
+    Readings at the same current are averaged (up and down sweeps together). The
+    result must be strictly increasing for each pump, or nothing is written.
+    """
+    groups: dict[tuple[str, float], list[float]] = {}
+    for pump, mA, flow in readings:
+        if pump not in ("A", "B") or not (math.isfinite(mA) and math.isfinite(flow)):
+            raise ValueError(f"Bad reading {pump!r} {mA!r} mA {flow!r} mL/min")
+        groups.setdefault((pump, round(mA, 6)), []).append(flow)
+    rows = [{"pump": pump, "mA": f"{mA:.6f}", "flow_ml_min_display": f"{sum(v) / len(v):.4f}",
+             "n_readings": len(v), "status": "measured", "conversion": "direct mA command (pump display)",
+             "source_file": source, "source_sha256": "", "source_command_V": "", "source_mode": "CURRENT"}
+            for (pump, mA), v in sorted(groups.items())]
+    for pump in ("A", "B"):
+        pts = sorted((float(r["mA"]), float(r["flow_ml_min_display"])) for r in rows if r["pump"] == pump)
+        if len(pts) < 2:
+            raise ValueError(f"Pump {pump}: need readings at two or more currents")
+        if any(b[1] <= a[1] for a, b in zip(pts, pts[1:])):
+            raise ValueError(f"Pump {pump}: display flow doesn't increase with current: {pts}")
+    with Path(path).open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+        w.writeheader()
+        w.writerows(rows)
+    return load_pump_calibration(Path(path))[0]

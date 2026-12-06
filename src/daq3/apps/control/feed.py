@@ -5,6 +5,7 @@ run.db. What's on screen is what's saved.
 """
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
@@ -65,3 +66,23 @@ class RunFeed:
         if self.con is not None:
             self.con.close()
             self.con = None
+
+
+def last_final_charge(runs_dir: Path) -> tuple[str, float] | None:
+    """(run folder name, net charge at its end) for the most recent finished run or session."""
+    runs_dir = Path(runs_dir)
+    if not runs_dir.exists():
+        return None
+    folders = sorted((p for p in runs_dir.iterdir() if (p / "run.db").exists()),
+                     key=lambda p: (p / "run.db").stat().st_mtime, reverse=True)
+    for folder in folders:
+        con = reader.open_ro(folder)
+        try:
+            for e in reversed(reader.events_since(con)):
+                if e["kind"] == "run_end":
+                    q = json.loads(e["details_json"] or "{}").get("final_charge_C")
+                    if q is not None:
+                        return folder.name, float(q)
+        finally:
+            con.close()
+    return None

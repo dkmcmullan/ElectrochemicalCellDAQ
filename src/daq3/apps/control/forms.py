@@ -10,15 +10,16 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass, field
 
-import tomli_w
 from pyqtgraph.parametertree import Parameter
+
+from daq3.core.config import update_toml
 
 
 @dataclass(frozen=True)
 class Field:
     path: tuple[str, ...]          # location in the recipe dict
     label: str
-    kind: str                      # str | text | float | int | bool | choice | flows | minutes
+    kind: str                      # str | text | float | int | bool | choice | flows | minutes | strlist
     opts: dict = field(default_factory=dict)
 
 
@@ -75,6 +76,57 @@ SEQUENCE_FORM: list[tuple[str, list[Field]]] = [
 ]
 
 
+def _lim(path, label, unit, **opts):
+    return Field(("limits",) + (path,), label, "float", {"suffix": f" {unit}" if unit else "", **opts})
+
+
+STATION_FORM: list[tuple[str, list[Field]]] = [
+    ("Instruments", [Field(("instruments", "agilent"), "Agilent 34972A VISA address", "str"),
+                     Field(("instruments", "visa_backend"), "VISA backend", "str"),
+                     Field(("instruments", "vsp300_address"), "VSP-300 address", "str"),
+                     Field(("instruments", "vsp300_channel"), "VSP-300 channel", "int"),
+                     Field(("instruments", "booster"), "Booster attached", "bool")]),
+    ("Agilent channels (slot*100 + channel; thermistor sense = channel + 10)", [
+        Field(("agilent_channels", "slot"), "Slot", "int"),
+        Field(("agilent_channels", "cell_voltage"), "Cell voltage", "int"),
+        *[Field(("agilent_channels", "thermistors", n), n.replace("_", " "), "int")
+          for n in ("sideA_inlet", "sideA_outlet", "sideB_inlet", "sideB_outlet", "ambient", "sideA_tank",
+                    "sideB_tank")]]),
+    ("Calibration files (relative to station.toml)", [
+        Field(("calibration", "thermistors"), "Thermistors", "str"),
+        Field(("calibration", "pumps"), "Pumps", "str")]),
+    ("Pumps", [Field(("pumps", "channels"), "Output channels [A, B]", "strlist"),
+               Field(("pumps", "full_scale_ml_min"), "Full scale", "float", {"suffix": " mL/min"}),
+               Field(("pumps", "min_ml_min"), "Published minimum", "float", {"suffix": " mL/min"}),
+               Field(("pumps", "stop_mA"), "Stop current", "float", {"suffix": " mA"}),
+               Field(("pumps", "max_mA"), "Maximum current", "float", {"suffix": " mA"})]),
+    ("Safety limits", [_lim("max_current_A", "Maximum current", "A"),
+                       _lim("cell_voltage_min_V", "Cell voltage min (hardware limit)", "V", decimals=4),
+                       _lim("cell_voltage_max_V", "Cell voltage max (hardware limit)", "V", decimals=4),
+                       _lim("temperature_min_C", "Temperature min", "°C"),
+                       _lim("temperature_max_C", "Temperature max", "°C"),
+                       _lim("soc_min", "SOC min", "", decimals=3), _lim("soc_max", "SOC max", "", decimals=3),
+                       _lim("voltage_agreement_V", "VSP vs Agilent warning", "V", decimals=4),
+                       _lim("current_tracking_frac", "Current tracking tolerance (fraction)", "", decimals=3),
+                       _lim("current_tracking_abs_A", "Current tracking tolerance (absolute)", "A", decimals=4),
+                       _lim("current_tracking_grace_s", "Current tracking grace", "s"),
+                       _lim("max_sample_gap_s", "Max gap between scans", "s")]),
+    ("Acquisition", [Field(("acquisition", "sample_interval_s"), "Scan interval", "float", {"suffix": " s"}),
+                     Field(("acquisition", "preflight_samples"), "Preflight scans", "int")]),
+    ("Thermal stability (equilibrium test)", [
+        Field(("stability", "window_s"), "Window", "float", {"suffix": " s"}),
+        Field(("stability", "hold_s"), "Hold", "float", {"suffix": " s"}),
+        Field(("stability", "slope_K_min"), "Max slope", "float", {"suffix": " K/min", "decimals": 5}),
+        Field(("stability", "noise_K"), "Max noise", "float", {"suffix": " K", "decimals": 5})]),
+    ("OCV stability (before EIS)", [
+        Field(("ocv_stability", "window_s"), "Window", "float", {"suffix": " s"}),
+        Field(("ocv_stability", "hold_s"), "Hold", "float", {"suffix": " s"}),
+        Field(("ocv_stability", "slope_V_min"), "Max slope", "float", {"suffix": " V/min", "decimals": 6}),
+        Field(("ocv_stability", "noise_V"), "Max noise", "float", {"suffix": " V", "decimals": 6})]),
+    ("Data storage", [Field(("store", "synchronous"), "SQLite sync", "choice", {"limits": ["FULL", "NORMAL"]})]),
+]
+
+
 def _get(d: dict, path):
     for k in path:
         d = d[k]
@@ -95,6 +147,8 @@ def _param(f: Field, value) -> dict:
                 "decimals": 5, "limits": (0, None)}
     if f.kind == "flows":
         return {**base, "type": "str", "value": ", ".join(f"{x:g}" for x in value)}
+    if f.kind == "strlist":
+        return {**base, "type": "str", "value": ", ".join(value)}
     if f.kind == "choice":
         return {**base, "type": "list", "value": value, **f.opts}
     if f.kind == "text":
@@ -135,9 +189,12 @@ def read_tree(form, tree: Parameter, recipe: dict) -> dict:
                 except ValueError:
                     raise ValueError(f"Flows must be numbers separated by commas, got {group.child(name).value()!r}")
                 v = [int(x) if x == int(x) else x for x in v]
+            elif f.kind == "strlist":
+                v = [x.strip() for x in str(v).split(",") if x.strip()]
             _set(out, f.path, v)
     return out
 
 
-def to_toml(recipe: dict) -> str:
-    return tomli_w.dumps(recipe)
+def to_toml(recipe: dict, original_text: str) -> str:
+    """The edited recipe as TOML, keeping the original file's comments and layout."""
+    return update_toml(original_text, recipe)

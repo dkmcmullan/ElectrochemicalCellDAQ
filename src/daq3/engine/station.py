@@ -5,7 +5,7 @@ import math
 
 from daq3.core.config import StationConfig
 from daq3.core.measurements import PotPoint
-from daq3.core.pumps import PumpCommand, PumpCurve, flow_to_mA
+from daq3.core.pumps import PumpCommand, PumpCurve, flow_to_mA, mA_to_flow
 from daq3.core.thermistor import ThermistorCal, steinhart_hart
 from daq3.drivers.interfaces import Potentiostat, Pumps, Scanner
 
@@ -61,6 +61,16 @@ class Station:
         self.pumps.set_mA(ca.mA, cb.mA)
         self.flow, self.pump_mA = (a, b), (ca.mA, cb.mA)
         return ca, cb
+
+    def set_pump_mA(self, a_mA: float, b_mA: float) -> None:
+        """Raw current command, bypassing the flow calibration (used to calibrate the pumps)."""
+        p = self.cfg.pumps
+        for name, mA in (("A", a_mA), ("B", b_mA)):
+            if not (0 <= mA <= 4.0 or 4.0 < mA <= p.max_mA):
+                raise ValueError(f"Pump {name}: {mA!r} mA is outside 0-{p.max_mA:g} mA")
+        self.pumps.set_mA(a_mA, b_mA)
+        self.pump_mA = (a_mA, b_mA)
+        self.flow = (mA_to_flow(self.pump_curves["A"], a_mA), mA_to_flow(self.pump_curves["B"], b_mA))
 
     def all_off(self) -> list[str]:
         """Stop current and pumps. Each attempt is independent; failures are collected."""

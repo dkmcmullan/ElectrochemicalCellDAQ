@@ -79,3 +79,61 @@ def test_window_runs_and_aborts_a_fake_run(app, root, tmp_path):
     finally:
         w.close()
         pump(app, 0.2)
+
+
+def test_admin_edits_block_start_until_saved_or_reverted(app, root, tmp_path):
+    import shutil
+    from daq3.apps.control.window import ControlWindow
+    # work on a copy of the station so the test can save it
+    for name in ("station.toml",):
+        shutil.copy(root / name, tmp_path / name)
+    shutil.copytree(root / "calibration", tmp_path / "calibration")
+    w = ControlWindow(tmp_path / "station.toml", root / "recipes" / "quick_check.toml", tmp_path / "runs", fake=True)
+    try:
+        pump(app, 0.5)
+        assert w.status.start.isEnabled()
+        w.admin_tab.tree.child("Safety limits").child("limits/max_current_A").setValue(2.0)
+        pump(app, 0.2)
+        assert not w.status.start.isEnabled() and not w.manual_tab.start_btn.isEnabled()
+        w.save_station()
+        pump(app, 0.5)
+        text = (tmp_path / "station.toml").read_text()
+        assert "max_current_A = 2.0" in text
+        assert "# revisit with the 10 A booster" in text            # comments survive the save
+        assert w.status.start.isEnabled()
+        # an invalid edit is refused and nothing is written
+        w.admin_tab.tree.child("Safety limits").child("limits/soc_min").setValue(0.95)
+        w.save_station()
+        assert "soc_min = 0.1" in (tmp_path / "station.toml").read_text()
+        assert "Not saved" in w.admin_tab.message.text() or "must be" in w.admin_tab.message.text()
+    finally:
+        w.close()
+        pump(app, 0.2)
+
+
+def test_manual_session_from_the_window(app, root, tmp_path):
+    from daq3.apps.control.window import ControlWindow
+    w = ControlWindow(root / "station.toml", root / "recipes" / "quick_check.toml", tmp_path / "runs", fake=True)
+    try:
+        pump(app, 0.5)
+        w.status.speed.setValue(500)
+        w.start_manual(-50.0)
+        deadline = time.time() + 20
+        while not w.manual_tab.action_buttons[0].isEnabled() and time.time() < deadline:
+            pump(app, 0.2)
+        assert w.mode == "manual" and w.status.state.text() == "MANUAL"
+        w.manual_tab.action.emit("set_flow", {"A_ml_min": 8, "B_ml_min": 8})
+        pump(app, 1.0)
+        w.manual_tab.action.emit("return_charge", {"current_A": 1.0, "tolerance_C": 0.5})
+        pump(app, 3.0)
+        w.manual_tab.end_session.emit()
+        deadline = time.time() + 20
+        while w.mode == "manual" and time.time() < deadline:
+            pump(app, 0.2)
+        assert w.engine.last_outcome == "COMPLETE"
+        from daq3.apps.control.feed import last_final_charge
+        name, q = last_final_charge(tmp_path / "runs")
+        assert name.startswith("SIM_MANUAL_") and abs(q) < 0.5
+    finally:
+        w.close()
+        pump(app, 0.2)
