@@ -49,7 +49,7 @@ stop_mA = 0.0                     # both pumps stop at <= 4 mA
 max_mA = 20.0
 
 [limits]
-max_current_A = 1.0               # revisit with the 10 A booster
+max_current_A = 7.5               # revisit with the 10 A booster
 cell_voltage_min_V = -0.3         # also sent to the potentiostat as hard limits
 cell_voltage_max_V = 0.3
 temperature_min_C = 0.0

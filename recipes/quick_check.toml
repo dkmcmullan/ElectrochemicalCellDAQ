@@ -2,34 +2,34 @@
 # Same structure as a real experiment, with much shorter timings.
 
 [run]
-name = "quick_check"
-notes = "Shakedown recipe: two flows, short half-cycles"
+name = "Template"
+notes = "This is a template for testing BECR Chemistries"
 
 [cell]
 area_cm2 = 64.0
 current_sign_for_soc_increase = 1
 
 [electrolyte.A]
-concentration_M = 0.600
+concentration_M = 0.9
 volume_ml = 200.0
 n_e = 1
 initial_soc = 0.80
 
 [electrolyte.B]
-concentration_M = 0.240
+concentration_M = 0.36
 volume_ml = 200.0
 n_e = 2
 initial_soc = 0.80
 
 [setup]
 template = "flow_sweep"
-flows_ml_min = [8, 12]
+flows_ml_min = [6]
 cycles_per_flow = 1
-current_density_mA_cm2 = 15.625
+current_density_mA_cm2 = 78.12
 first_soc_direction = -1
 charge_balance_tolerance_C = 1.0
-pre_pump_soak = true
-pump_startup_observe = true
+pre_pump_soak = false
+pump_startup_observe = false
 eis = "each_cycle"
 
 [sequence]
