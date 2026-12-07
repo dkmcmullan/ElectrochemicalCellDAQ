@@ -71,7 +71,7 @@ PEIS_FREQ_COLUMNS = ["freq", "abs_Ewe", "abs_I", "phase_Zwe"]      # the rest of
 
 class VSP300:
     def __init__(self, address: str, channel: int, sdk_path: str, clock, i_range: str = "booster",
-                 record_dt_s: float = 1.0, bandwidth: int = 5):
+                 record_dt_s: float = 1.0, bandwidth: int = 3):
         self.address, self.ch = address, channel
         self.sdk = Path(sdk_path)
         self.clock = clock

@@ -95,7 +95,7 @@ class Instruments:
     vsp300_sdk_path: str = r"C:\EC-Lab Development Package"
     vsp300_i_range: str = "booster"
     vsp300_record_dt_s: float = 1.0
-    vsp300_bandwidth: int = 5               # control-loop bandwidth 1 (slowest) .. 9 (fastest)
+    vsp300_bandwidth: int = 3               # 1 (slowest) .. 9 (fastest); 3 is the fastest stable with the booster (2026-12-07)
 
 
 @dataclass(frozen=True)
@@ -271,7 +271,7 @@ def parse_station(text: str, name: str = "station.toml", base_dir: Path | None =
             vsp300_sdk_path=_str(ins, "vsp300_sdk_path", w, default=r"C:\EC-Lab Development Package"),
             vsp300_i_range=_str(ins, "vsp300_i_range", w, choices=VSP_I_RANGES, default="booster"),
             vsp300_record_dt_s=_num(ins, "vsp300_record_dt_s", w, positive=True, default=1.0),
-            vsp300_bandwidth=_num(ins, "vsp300_bandwidth", w, lo=1, hi=9, integer=True, default=5),
+            vsp300_bandwidth=_num(ins, "vsp300_bandwidth", w, lo=1, hi=9, integer=True, default=3),
         ),
         agilent=AgilentChannels(
             slot=_num(ch, "slot", w, lo=1, hi=3, integer=True),
