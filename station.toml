@@ -25,20 +25,16 @@ sideB_outlet = 4
 ambient = 5
 sideA_tank = 6
 sideB_tank = 7
-[agilent_channels.extra]
-jacketA_in  = { channel = 209, kind = "RES" }
-jacketA_out = { channel = 210, kind = "RES" }
-jacketB_in  = { channel = 219, kind = "RES" }
-jacketB_out = { channel = 220, kind = "RES" }
+
 
 # Logged-only channels (never used for safety): full channel numbers, any slot.
 # kind: RES = 2-wire ohms, FRES = 4-wire ohms (sense = channel + 10), VDC = DC volts.
 # A thermistor gets a temperature column too once the calibration CSV has a row for its channel.
 [agilent_channels.extra]
-# jacketA_in  = { channel = 301, kind = "RES" }
-# jacketA_out = { channel = 302, kind = "RES" }
-# jacketB_in  = { channel = 303, kind = "RES" }
-# jacketB_out = { channel = 304, kind = "RES" }
+jacketA_in  = { channel = 209, kind = "RES" }
+jacketA_out = { channel = 210, kind = "RES" }
+jacketB_in  = { channel = 219, kind = "RES" }
+jacketB_out = { channel = 220, kind = "RES" }
 
 [calibration]                     # paths relative to this file
 thermistors = "calibration/temperature_calibration.csv"   # v2 file, byte-identical
