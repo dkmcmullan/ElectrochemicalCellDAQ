@@ -10,8 +10,9 @@ vsp300_address = "USB0"            # "USB0", or the instrument's IP address over
 vsp300_channel = 1
 booster = true
 vsp300_sdk_path = 'C:\EC-Lab Development Package'   # where kbio/ and EClib64.dll are (searched recursively)
-vsp300_i_range = "100mA"        # booster | 1A | 100mA | 10mA | auto  (CP and EIS current range)
+vsp300_i_range = "booster"      # booster | 1A | 100mA | 10mA  (CP and EIS current range)
 vsp300_record_dt_s = 1.0          # potentiostat's own data stream: one point per this many seconds
+vsp300_bandwidth = 3              # control loop 1 (slow) .. 9 (fast); 5 ran away on the booster, 3 is stable
 
 [agilent_channels]
 slot = 2                          # channels are slot*100 + local, e.g. 201
