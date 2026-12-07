@@ -322,12 +322,12 @@ def write_summary(run: Run, pulses, eis, out: Path, missing: list[str]):
              f"- Cell area: {run.area_cm2:g} cm²", ""]
     if pulses:
         lines += ["## Pulses", "",
-                  "| # | flow (mL/min) | I (A) | min | ΔT_A plateau (mK) | ΔT_B plateau (mK) | t63 A / B (min) | R_app end (Ω·cm²) |",
+                  "| # | flow A/B (mL/min) | I (A) | min | ΔT_A plateau (mK) | ΔT_B plateau (mK) | t63 A / B (min) | R_app end (Ω·cm²) |",
                   "|---|---|---|---|---|---|---|---|"]
         for p in pulses:
             m = p.metrics
             t = "/".join("–" if not math.isfinite(m[f"t63_{s}_s"]) else f"{m[f't63_{s}_s'] / 60:.1f}" for s in "AB")
-            lines.append(f"| {p.number} | {p.flow_A:g} | {p.current_A:+.2f} | {p.duration_s / 60:.1f} | "
+            lines.append(f"| {p.number} | {p.flow_A:g}/{p.flow_B:g} | {p.current_A:+.2f} | {p.duration_s / 60:.1f} | "
                          f"{1000 * m['plateau_dT_A_K']:+.0f} | {1000 * m['plateau_dT_B_K']:+.0f} | {t} | "
                          f"{m['R_app_end_ohm_cm2']:.2f} |")
         lines.append("")

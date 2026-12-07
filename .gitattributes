@@ -4,3 +4,6 @@
 # Calibration files are provenance: their SHA-256 hashes are recorded in every run.
 # Never let git convert their line endings (Windows git would turn CRLF into LF).
 calibration/** -text
+
+# Frozen test copies of the calibration files: same rule.
+tests/fixtures/calibration/** -text

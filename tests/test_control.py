@@ -43,14 +43,18 @@ def test_forms_edit_minutes_and_flows(app, quick_recipe):
     out = read_tree(SETUP_FORM, setup, read_tree(SEQUENCE_FORM, seq, recipe))
     assert out["sequence"]["half_cycle_s"] == 900
     assert out["setup"]["flows_ml_min"] == [10, 7.5]
+    assert out["setup"]["flows_B_ml_min"] == []                                 # blank = same as A
+    setup.child("Experiment").child("setup/flows_B_ml_min").setValue("4, 3")
+    assert read_tree(SETUP_FORM, setup, recipe)["setup"]["flows_B_ml_min"] == [4, 3]
+    setup.child("Experiment").child("setup/flows_B_ml_min").setValue("")
     setup.child("Experiment").child("setup/flows_ml_min").setValue("ten")
     with pytest.raises(ValueError, match="Flows"):
         read_tree(SETUP_FORM, setup, recipe)
 
 
-def test_window_runs_and_aborts_a_fake_run(app, root, tmp_path):
+def test_window_runs_and_aborts_a_fake_run(app, root, tmp_path, bench):
     from daq3.apps.control.window import ControlWindow
-    w = ControlWindow(root / "station.toml", root / "recipes" / "quick_check.toml", tmp_path / "runs", fake=True)
+    w = ControlWindow(bench / "station.toml", bench / "recipes" / "quick_check.toml", tmp_path / "runs", fake=True)
     try:
         pump(app, 0.5)
         assert w.plan.ok and w.status.start.isEnabled()
@@ -81,14 +85,14 @@ def test_window_runs_and_aborts_a_fake_run(app, root, tmp_path):
         pump(app, 0.2)
 
 
-def test_admin_edits_block_start_until_saved_or_reverted(app, root, tmp_path):
+def test_admin_edits_block_start_until_saved_or_reverted(app, root, tmp_path, bench):
     import shutil
     from daq3.apps.control.window import ControlWindow
     # work on a copy of the station so the test can save it
     for name in ("station.toml",):
-        shutil.copy(root / name, tmp_path / name)
-    shutil.copytree(root / "calibration", tmp_path / "calibration")
-    w = ControlWindow(tmp_path / "station.toml", root / "recipes" / "quick_check.toml", tmp_path / "runs", fake=True)
+        shutil.copy(bench / name, tmp_path / name)
+    shutil.copytree(bench / "calibration", tmp_path / "calibration")
+    w = ControlWindow(tmp_path / "station.toml", bench / "recipes" / "quick_check.toml", tmp_path / "runs", fake=True)
     try:
         pump(app, 0.5)
         assert w.status.start.isEnabled()
@@ -111,9 +115,9 @@ def test_admin_edits_block_start_until_saved_or_reverted(app, root, tmp_path):
         pump(app, 0.2)
 
 
-def test_manual_session_from_the_window(app, root, tmp_path):
+def test_manual_session_from_the_window(app, root, tmp_path, bench):
     from daq3.apps.control.window import ControlWindow
-    w = ControlWindow(root / "station.toml", root / "recipes" / "quick_check.toml", tmp_path / "runs", fake=True)
+    w = ControlWindow(bench / "station.toml", bench / "recipes" / "quick_check.toml", tmp_path / "runs", fake=True)
     try:
         pump(app, 0.5)
         w.status.speed.setValue(500)

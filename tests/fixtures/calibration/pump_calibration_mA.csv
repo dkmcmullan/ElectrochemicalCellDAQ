@@ -1,0 +1,17 @@
+pump,mA,flow_ml_min_display,n_readings,status,conversion,source_file,source_sha256,source_command_V,source_mode
+A,4.761905,5.2600,2,provisional,mA = 4 + 16*V/10 (assumes same linear % speed on current input),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,0.476190476,VOLTAGE
+A,4.914286,6.3100,2,provisional,mA = 4 + 16*V/10 (assumes same linear % speed on current input),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,0.571428571,VOLTAGE
+A,5.219048,7.8850,2,provisional,mA = 4 + 16*V/10 (assumes same linear % speed on current input),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,0.761904762,VOLTAGE
+A,5.523810,9.4600,2,provisional,mA = 4 + 16*V/10 (assumes same linear % speed on current input),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,0.952380952,VOLTAGE
+A,5.828571,11.5700,2,provisional,mA = 4 + 16*V/10 (assumes same linear % speed on current input),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.14285714,VOLTAGE
+A,6.133333,13.6700,2,provisional,mA = 4 + 16*V/10 (assumes same linear % speed on current input),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.33333333,VOLTAGE
+A,6.438095,15.7700,2,provisional,mA = 4 + 16*V/10 (assumes same linear % speed on current input),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.52380952,VOLTAGE
+A,6.742857,17.8700,2,provisional,mA = 4 + 16*V/10 (assumes same linear % speed on current input),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.71428571,VOLTAGE
+B,4.761905,5.5750,2,exact,mA = 1000*V/248.8 ohm (same current the pump saw in v2),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.1847619,CURRENT_SHUNT
+B,4.914286,6.8350,2,exact,mA = 1000*V/248.8 ohm (same current the pump saw in v2),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.22267429,CURRENT_SHUNT
+B,5.219048,9.1500,2,exact,mA = 1000*V/248.8 ohm (same current the pump saw in v2),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.29849905,CURRENT_SHUNT
+B,5.523810,11.7800,2,exact,mA = 1000*V/248.8 ohm (same current the pump saw in v2),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.37432381,CURRENT_SHUNT
+B,5.828571,14.4000,2,exact,mA = 1000*V/248.8 ohm (same current the pump saw in v2),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.45014857,CURRENT_SHUNT
+B,6.133333,17.0300,2,exact,mA = 1000*V/248.8 ohm (same current the pump saw in v2),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.52597333,CURRENT_SHUNT
+B,6.438095,19.6600,2,exact,mA = 1000*V/248.8 ohm (same current the pump saw in v2),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.6017981,CURRENT_SHUNT
+B,6.742857,22.2900,2,exact,mA = 1000*V/248.8 ohm (same current the pump saw in v2),v2_pump_calibration.csv,098a24d0dcbab4e1fa64265a818acd240b9cc680480b80d93f5c09efc398b6ee,1.67762286,CURRENT_SHUNT

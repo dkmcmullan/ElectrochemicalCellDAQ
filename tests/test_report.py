@@ -15,10 +15,9 @@ from daq3.store import reader
 
 
 @pytest.fixture(scope="module")
-def fake_run(tmp_path_factory, ):
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[1]
-    folder, outcome = execute_run(root / "station.toml", root / "recipes" / "quick_check.toml",
+def fake_run(tmp_path_factory):
+    from conftest import BENCH as bench
+    folder, outcome = execute_run(bench / "station.toml", bench / "recipes" / "quick_check.toml",
                                   tmp_path_factory.mktemp("runs"), fake=True, clock=FakeClock(0))
     assert outcome == "COMPLETE"
     return folder

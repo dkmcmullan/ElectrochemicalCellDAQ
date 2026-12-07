@@ -13,8 +13,8 @@ def flow_sweep(r: Recipe, cfg: StationConfig) -> list[Step]:
     if s.pre_pump_soak:
         steps += [SetFlow(0, 0),
                   Hold(q.pre_pump_soak_s, "Pump-off soak", baseline_window_s=q.pre_pump_baseline_s)]
-    for k, flow in enumerate(s.flows_ml_min):
-        steps.append(SetFlow(flow, flow))
+    for k, (flow_a, flow_b) in enumerate(s.flow_pairs()):
+        steps.append(SetFlow(flow_a, flow_b))
         if k == 0 and s.pump_startup_observe:
             steps.append(Hold(q.pump_startup_observe_s, "Pump startup"))
         for cycle in range(s.cycles_per_flow):
