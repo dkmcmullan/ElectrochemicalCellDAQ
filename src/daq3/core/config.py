@@ -323,7 +323,7 @@ class Electrolyte:
 class Setup:
     """WHAT the experiment is (Test setup tab)."""
     template: str
-    flows_ml_min: tuple[float, ...]
+    flows_ml_min: tuple[float, ...]            # side A (pump A), one entry per flow step
     cycles_per_flow: int
     current_density_mA_cm2: float
     first_soc_direction: int
@@ -331,6 +331,11 @@ class Setup:
     pre_pump_soak: bool
     pump_startup_observe: bool
     eis: str
+    flows_B_ml_min: tuple[float, ...] = ()     # side B (pump B); empty = same as side A
+
+    def flow_pairs(self) -> tuple[tuple[float, float], ...]:
+        """(A, B) flow for each flow step."""
+        return tuple(zip(self.flows_ml_min, self.flows_B_ml_min or self.flows_ml_min))
 
 
 @dataclass(frozen=True)
@@ -437,6 +442,13 @@ def parse_recipe(text: str, name: str = "recipe") -> Recipe:
     if not (isinstance(flows, list) and flows
             and all(isinstance(f, (int, float)) and not isinstance(f, bool) and f > 0 for f in flows)):
         raise ConfigError(f"{w}.setup.flows_ml_min: need a list of positive flows")
+    flows_B = s.get("flows_B_ml_min", [])
+    if not (isinstance(flows_B, list)
+            and all(isinstance(f, (int, float)) and not isinstance(f, bool) and f > 0 for f in flows_B)):
+        raise ConfigError(f"{w}.setup.flows_B_ml_min: need a list of positive flows (or [] for same as side A)")
+    if flows_B and len(flows_B) != len(flows):
+        raise ConfigError(f"{w}.setup.flows_B_ml_min: has {len(flows_B)} entries but flows_ml_min has "
+                          f"{len(flows)}; give one side-B flow per step, or [] for same as side A")
     name = _str(run, "name", w).strip()
     if not name:
         raise ConfigError(f"{w}.run.name: must not be empty")
@@ -476,6 +488,7 @@ def parse_recipe(text: str, name: str = "recipe") -> Recipe:
         setup=Setup(
             template=_str(s, "template", f"{w}.setup", choices=("flow_sweep",)),
             flows_ml_min=tuple(float(f) for f in flows),
+            flows_B_ml_min=tuple(float(f) for f in flows_B),
             cycles_per_flow=_num(s, "cycles_per_flow", f"{w}.setup", lo=1, integer=True),
             current_density_mA_cm2=_num(s, "current_density_mA_cm2", f"{w}.setup", positive=True),
             first_soc_direction=_sign(s, "first_soc_direction", f"{w}.setup"),

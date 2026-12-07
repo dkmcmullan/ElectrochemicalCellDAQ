@@ -47,7 +47,8 @@ SETUP_FORM: list[tuple[str, list[Field]]] = [
         Field(("electrolyte", "B", "n_e"), "Electrons per reaction", "int"),
         Field(("electrolyte", "B", "initial_soc"), "Initial SOC (fraction)", "float", {"step": 0.01, "decimals": 3})]),
     ("Experiment", [
-        Field(("setup", "flows_ml_min"), "Flows (mL/min, in order)", "flows"),
+        Field(("setup", "flows_ml_min"), "Side A flows (mL/min, in order)", "flows"),
+        Field(("setup", "flows_B_ml_min"), "Side B flows (blank = same as A)", "flows"),
         Field(("setup", "cycles_per_flow"), "Cycles per flow", "int"),
         Field(("setup", "current_density_mA_cm2"), "Current density", "float", {"suffix": " mA/cm²", "step": 0.5, "decimals": 4}),
         Field(("setup", "first_soc_direction"), "First half-cycle SOC direction", "choice", {"limits": [-1, 1]}),

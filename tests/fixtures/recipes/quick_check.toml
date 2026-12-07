@@ -1,0 +1,53 @@
+# Short recipe for trying the software on fake instruments (about 3 simulated hours).
+# Same structure as a real experiment, with much shorter timings.
+
+[run]
+name = "quick_check"
+notes = "Shakedown recipe: two flows, short half-cycles"
+
+[cell]
+area_cm2 = 64.0
+current_sign_for_soc_increase = 1
+
+[electrolyte.A]
+concentration_M = 0.600
+volume_ml = 200.0
+n_e = 1
+initial_soc = 0.80
+
+[electrolyte.B]
+concentration_M = 0.240
+volume_ml = 200.0
+n_e = 2
+initial_soc = 0.80
+
+[setup]
+template = "flow_sweep"
+flows_ml_min = [8, 12]
+flows_B_ml_min = []
+cycles_per_flow = 1
+current_density_mA_cm2 = 15.625
+first_soc_direction = -1
+charge_balance_tolerance_C = 1.0
+pre_pump_soak = true
+pump_startup_observe = true
+eis = "each_cycle"
+
+[sequence]
+pre_pump_soak_s = 600
+pre_pump_baseline_s = 120
+pump_startup_observe_s = 300
+half_cycle_s = 600
+initial_equilibrate    = { min_s = 900, timeout_s = 2400, on_timeout = "warn" }
+subsequent_equilibrate = { min_s = 900, timeout_s = 2400, on_timeout = "warn" }
+post_eis_recovery      = { min_s = 300, timeout_s = 1800, on_timeout = "warn" }
+inter_half_rest        = { min_s = 600, timeout_s = 1800, on_timeout = "warn" }
+final_rest_s = 300
+
+[eis]
+ocv_min_s = 120
+ocv_timeout_s = 900
+f_high_Hz = 100000.0
+f_low_Hz = 0.1
+amplitude_mV = 10.0
+points_per_decade = 6

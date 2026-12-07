@@ -39,7 +39,8 @@ python -m daq3 gui --recipe recipes/flow_sweep_draft8.toml
 
 1. **Save recipe as…** a new file (e.g. `recipes/<your name>_<date>.toml`) so the template stays untouched.
 2. **Test setup** tab: run name and notes, cell area, electrolyte concentrations, volumes and starting SOC, and
-   the experiment: **flows** (mL/min, in order, comma-separated), cycles per flow, current density, EIS
+   the experiment: **side A flows** (mL/min, in order, comma-separated), **side B flows** (leave blank to
+   match side A, or give one per step, e.g. A `15` and B `6`), cycles per flow, current density, EIS
    (`off` / `each_flow` / `each_cycle`).
 3. **Sequence** tab: timings in minutes. The step list below updates as you type and shows the total time
    (the default draft8 recipe is about 22–39 h). Anything marked **✖ PROBLEM** blocks Start; fix it first.

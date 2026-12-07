@@ -14,8 +14,8 @@ from daq3.core.thermistor import load_thermistor_calibration, resistance_for_tem
 V2_THERMISTOR_SHA = "4dd6b3c2a9c13d1aa7dfb470b058da74cfe28f787a6024e3ad374b9bef51ffd0"
 
 
-def test_thermistor_file_is_byte_identical_to_v2(root):
-    raw = (root / "calibration" / "temperature_calibration.csv").read_bytes()
+def test_thermistor_file_is_byte_identical_to_v2(root, bench):
+    raw = (bench / "calibration" / "temperature_calibration.csv").read_bytes()
     assert hashlib.sha256(raw).hexdigest() == V2_THERMISTOR_SHA
 
 
@@ -127,3 +127,20 @@ def test_write_pump_calibration(tmp_path):
     with pytest.raises(ValueError, match="doesn't increase"):
         write_pump_calibration(tmp_path / "bad.csv", readings + [("B", 7.0, 10.0)], "x")
     assert not (tmp_path / "bad.csv").exists()
+
+
+def test_side_b_flows(tmp_path, quick_recipe, station_path):
+    from daq3.engine.steps import SetFlow
+    from daq3.engine.templates import build_steps
+    text = quick_recipe.read_text()
+    assert load_recipe(quick_recipe).setup.flow_pairs() == ((8.0, 8.0), (12.0, 12.0))   # [] = same as side A
+    p = tmp_path / "split.toml"
+    p.write_text(text.replace("flows_ml_min = [8, 12]", "flows_ml_min = [15, 10]")
+                     .replace("flows_B_ml_min = []", "flows_B_ml_min = [6, 4]"))
+    r = load_recipe(p)
+    assert r.setup.flow_pairs() == ((15.0, 6.0), (10.0, 4.0))
+    flows = [(s.a, s.b) for s in build_steps(r, load_station(station_path)) if isinstance(s, SetFlow)]
+    assert (15.0, 6.0) in flows and (10.0, 4.0) in flows
+    p.write_text(text.replace("flows_B_ml_min = []", "flows_B_ml_min = [6, 4, 2]"))
+    with pytest.raises(ConfigError, match="flows_B_ml_min"):
+        load_recipe(p)

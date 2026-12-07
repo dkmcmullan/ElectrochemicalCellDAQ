@@ -24,7 +24,8 @@ initial_soc = 0.80
 
 [setup]
 template = "flow_sweep"
-flows_ml_min = [6]
+flows_ml_min = [6]                      # side A (pump A), one per flow step
+flows_B_ml_min = []                     # side B per step; [] = same as side A
 cycles_per_flow = 1
 current_density_mA_cm2 = 30.0         # 1.00 A at 64 cm2
 first_soc_direction = -1                # -1 consumes ferrocyanide/triiodide
