@@ -130,6 +130,7 @@ def cmd_check(a) -> int:
     clock = RealClock()
     pot, scanner, pumps, _ = make_instruments(cfg, therm, {}, clock, fake=False)
     which = ("agilent", "pumps", "vsp") if a.what == "all" else (a.what,)
+    a.max_current_A = cfg.limits.max_current_A
     ok = True
     for w in which:
         print(f"\n=== {w} ===")
@@ -167,18 +168,29 @@ def cmd_check(a) -> int:
                 print(pot.connect())
                 pot.start_ocv(a.seconds)
                 t_end = time.monotonic() + a.seconds + 3
-                n, t_first = 0, None
+                n, t_first, last_ewe = 0, None, None
                 while time.monotonic() < t_end:
                     time.sleep(1.0)
                     for p in pot.poll():
                         n += 1
+                        last_ewe = p.ewe_V
                         t_first = p.t_s if t_first is None else t_first
                         print(f"   OCV  t={p.t_s - t_first:7.2f} s  Ewe={p.ewe_V * 1000:+9.3f} mV  I={p.i_A * 1000:+.4f} mA")
                 pot.stop()
                 print(f"{n} points; stop reason: {pot.stop_reason() or '-'}")
                 if n == 0:
                     raise RuntimeError("no OCV points arrived")
+                if a.cp_A:
+                    _check_cp(pot, a, last_ewe)
                 pot.close()
+        except KeyboardInterrupt:
+            print("\nStopped by Ctrl+C: current off, pumps to the stop current.")
+            for drv in (pot, pumps, scanner):
+                try:
+                    drv.close()
+                except Exception:
+                    pass
+            return 130
         except Exception as e:
             ok = False
             print(f"FAILED: {type(e).__name__}: {e}")
@@ -188,6 +200,32 @@ def cmd_check(a) -> int:
                 except Exception:
                     pass
     return 0 if ok else 1
+
+
+def _check_cp(pot, a, ocv: float) -> None:
+    """Constant current through the daq3 driver, with the instrument's own voltage limit set
+    v_window above (or below, for negative current) the OCV just measured."""
+    i, win = a.cp_A, a.v_window
+    if not 0 < abs(i) <= a.max_current_A:
+        raise ValueError(f"--cp-A must be non-zero and within the station's max_current_A ({a.max_current_A:g} A)")
+    v_min, v_max = (ocv - 1.0, ocv + win) if i > 0 else (ocv - win, ocv + 1.0)
+    print(f"\n-- CP {i * 1000:+g} mA for up to {a.cp_seconds:g} s; limits {v_min:.4f} .. {v_max:.4f} V "
+          f"(OCV {ocv:.4f} V, window {win * 1000:g} mV)")
+    pot.start_cp(i, a.cp_seconds, v_min, v_max)
+    t0 = time.monotonic()
+    t_first = None
+    while time.monotonic() - t0 < a.cp_seconds + 5:
+        time.sleep(1.0)
+        for p in pot.poll():
+            t_first = p.t_s if t_first is None else t_first
+            print(f"   CP   t={p.t_s - t_first:7.2f} s  Ewe={p.ewe_V * 1000:+9.3f} mV  I={p.i_A * 1000:+.4f} mA")
+        if not pot.running():
+            break
+    reason = pot.stop_reason()
+    for p in pot.poll():
+        print(f"   CP   t={p.t_s - (t_first or p.t_s):7.2f} s  Ewe={p.ewe_V * 1000:+9.3f} mV  I={p.i_A * 1000:+.4f} mA")
+    pot.stop()
+    print(f"CP ended after {time.monotonic() - t0:.1f} s; stop reason: {reason or '-'}")
 
 
 def main(argv=None) -> int:
@@ -222,6 +260,10 @@ def main(argv=None) -> int:
     sp.add_argument("--scans", type=int, default=3, help="agilent: number of scans")
     sp.add_argument("--pump-mA", type=float, help="pumps: run both at this current, then stop")
     sp.add_argument("--seconds", type=float, default=10.0, help="pumps: how long; vsp: OCV duration")
+    sp.add_argument("--cp-A", type=float, help="vsp: after the OCV, apply this current (A) through the daq3 driver")
+    sp.add_argument("--cp-seconds", type=float, default=20.0, help="vsp: constant-current duration")
+    sp.add_argument("--v-window", type=float, default=0.05,
+                    help="vsp: hardware voltage limit this far (V) past the OCV, in the current's direction")
     sp = sub.add_parser("import-v2", help="convert a simpleLoopV2 run folder into a v3 run folder")
     sp.add_argument("v2_folder")
     sp.add_argument("--out", default="runs")

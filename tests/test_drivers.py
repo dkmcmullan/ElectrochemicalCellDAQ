@@ -1,5 +1,6 @@
 """Stage 4: real drivers, tested against stand-ins for the vendor libraries (no hardware here)."""
 import math
+import re
 import queue
 import threading
 import time
@@ -25,7 +26,8 @@ jacketA_out = { channel = 302, kind = "RES" }
 
 
 def with_extras(station_path, tmp_path, extra=EXTRAS, replace=("", "")):
-    text = station_path.read_text().replace("[agilent_channels.extra]\n", "").replace(*replace)
+    # drop whatever extra channels the real station.toml lists, then add the test's own
+    text = re.sub(r"\[agilent_channels\.extra\][^\[]*", "", station_path.read_text()).replace(*replace)
     text = text.replace("[calibration]", extra + "\n[calibration]")
     p = tmp_path / "station.toml"
     p.write_text(text.replace('"calibration/', f'"{station_path.parent.as_posix()}/calibration/'))
@@ -37,7 +39,8 @@ def with_extras(station_path, tmp_path, extra=EXTRAS, replace=("", "")):
 def test_extras_parse_and_reject_clashes(station_path, tmp_path):
     cfg = load_station(with_extras(station_path, tmp_path))
     assert cfg.agilent.extra == (ExtraChannel("jacketA_in", 301, "RES"), ExtraChannel("jacketA_out", 302, "RES"))
-    assert load_station(station_path).agilent.extra == ()
+    real = load_station(station_path).agilent.extra       # the bench's own extras (if any) must parse too
+    assert all(x.kind in ("RES", "FRES", "VDC") for x in real)
     text = with_extras(station_path, tmp_path, EXTRAS.replace("301", "203")).read_text()
     with pytest.raises(ConfigError, match="already in use"):
         parse_station(text)
