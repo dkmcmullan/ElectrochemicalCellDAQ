@@ -133,6 +133,7 @@ class FakeKbio:
 
     def __init__(self):
         self.state, self.blocks, self.loaded = 0, [], []
+        self.ewe, self.flags = 0.0, {}
 
     def StopChannel(self, id_, ch):
         self.state = 0
@@ -144,10 +145,10 @@ class FakeKbio:
         self.state = 1
 
     def GetCurrentValues(self, id_, ch):
-        return SimpleNamespace(State=self.state)
+        return SimpleNamespace(State=self.state, Ewe=self.ewe, EweRangeMin=-2.5, EweRangeMax=2.5)
 
     def GetData(self, id_, ch):
-        cv = SimpleNamespace(State=self.state, TimeBase=self.TB)
+        cv = SimpleNamespace(State=self.state, TimeBase=self.TB, **self.flags)
         if not self.blocks:
             return cv, SimpleNamespace(NbRows=0, NbCols=0, StartTime=0.0, ProcessIndex=0), []
         info, rec = self.blocks.pop(0)
@@ -270,3 +271,32 @@ def test_manual_session_without_a_potentiostat_refuses_current(station_path, qui
     assert [s["kind"] for s in reader.steps(con)] == ["set_flow"]
     refused = [e for e in reader.events_since(con) if e["kind"] == "manual_refused"]
     assert refused and "no potentiostat" in refused[0]["message"]
+
+
+def test_vsp_refuses_current_when_leads_look_wrong():
+    v = make_vsp(FakeClock(0))
+    with pytest.raises(ValueError, match="measuring range"):
+        v.start_cp(0.01, 20.0, -2.6, 0.3)             # a pinned -2.5 V reading could never trip -2.6 V
+    v.api.ewe = -1.587                                # reversed sense leads on a battery
+    with pytest.raises(RuntimeError, match="already outside"):
+        v.start_cp(0.01, 20.0, -0.3, 0.3)
+    assert v.api.loaded == []                         # nothing was ever loaded or started
+
+
+def test_vsp_stops_on_overload():
+    v = make_vsp(FakeClock(0))
+    v.start_cp(0.01, 20.0, -0.3, 0.3)
+    v.api.flags = {"Saturation": 1}
+    v.api.cp_block([(0.0, 0.01, 5.25)])
+    v.poll()
+    assert v.api.state == 0 and v.stop_reason() == "overload"
+
+
+def test_cp_verdict_flags_the_bench_failures():
+    from daq3.apps.cli import cp_verdict
+    from daq3.core.measurements import PotPoint
+    good = [PotPoint(t, 1.5866 + 1e-4 * t, 0.0100, 1, "CP") for t in range(20)]
+    assert all(l.startswith("PASS") for l in cp_verdict(good, 0.01, 1.5866, "duration"))
+    runaway = [PotPoint(t, -2.5008, 0.051, 1, "CP") for t in range(20)]
+    lines = cp_verdict(runaway, 0.01, -1.587, "duration")
+    assert sum(l.startswith("FAIL") for l in lines) >= 3
