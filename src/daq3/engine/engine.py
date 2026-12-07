@@ -78,7 +78,8 @@ def make_instruments(cfg: StationConfig, thermistors, pump_curves, clock, fake: 
     else:
         from daq3.drivers.biologic_vsp300 import VSP300
         pot = VSP300(ins.vsp300_address, ins.vsp300_channel, ins.vsp300_sdk_path, clock,
-                     i_range=ins.vsp300_i_range, record_dt_s=ins.vsp300_record_dt_s)
+                     i_range=ins.vsp300_i_range, record_dt_s=ins.vsp300_record_dt_s,
+                     bandwidth=ins.vsp300_bandwidth)
     scanner = Agilent34972A(ins.agilent, ins.visa_backend, ch.slot, dict(ch.thermistors), ch.cell_voltage,
                             extras=ch.extra, nplc=ch.nplc)
     pumps = NiCurrentPumps(ins.pump_channels, cfg.pumps.stop_mA, cfg.pumps.max_mA)

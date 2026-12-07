@@ -24,10 +24,9 @@ from pathlib import Path
 
 from daq3.core.measurements import EisPoint, PotPoint
 
-I_RANGES = {"10mA": 8, "100mA": 9, "1A": 10, "booster": 11, "auto": 12}
+I_RANGES = {"10mA": 8, "100mA": 9, "1A": 10, "booster": 11}
 E_RANGE_2V5 = 0
 E_RANGE_V = 2.5
-BANDWIDTH = 8
 OCV_MAX_S = 864_000.0        # 10 days; longer OCV requests are capped
 STATE_STOP = 0
 
@@ -72,12 +71,13 @@ PEIS_FREQ_COLUMNS = ["freq", "abs_Ewe", "abs_I", "phase_Zwe"]      # the rest of
 
 class VSP300:
     def __init__(self, address: str, channel: int, sdk_path: str, clock, i_range: str = "booster",
-                 record_dt_s: float = 1.0):
+                 record_dt_s: float = 1.0, bandwidth: int = 5):
         self.address, self.ch = address, channel
         self.sdk = Path(sdk_path)
         self.clock = clock
         self.i_range = I_RANGES[i_range]
         self.record_dt_s = record_dt_s
+        self.bandwidth = int(bandwidth)
         self.api = None
         self.id_ = None
         self.suffix = "4"
@@ -152,7 +152,8 @@ class VSP300:
             self._p("Rest_time_T", float, float(min(max_s, OCV_MAX_S))),
             self._p("Record_every_dT", float, self.record_dt_s),
             self._p("Record_every_dE", float, 1.0),
-            self._p("E_Range", int, E_RANGE_2V5)], cols)
+            self._p("E_Range", int, E_RANGE_2V5),
+            self._p("Bandwidth", int, self.bandwidth)], cols)
 
     def _precheck_cp(self, v_min: float, v_max: float) -> None:
         """Refuse limits the instrument can't see, and refuse to start if Ewe is already outside them
@@ -188,7 +189,8 @@ class VSP300:
             self._p("Exit_Cond", int, 2),
             self._p("N_Cycles", int, 0),
             self._p("I_Range", int, self.i_range),
-            self._p("E_Range", int, E_RANGE_2V5)],
+            self._p("E_Range", int, E_RANGE_2V5),
+            self._p("Bandwidth", int, self.bandwidth)],
             ["t_high", "t_low", "Ewe", "I", "cycle"],
             duration=duration_s, v_min=v_min, v_max=v_max, current=current_A)
 
@@ -213,7 +215,7 @@ class VSP300:
             self._p("Wait_for_steady", float, 0.0),
             self._p("I_Range", int, self.i_range),
             self._p("E_Range", int, E_RANGE_2V5),
-            self._p("Bandwidth", int, BANDWIDTH)],
+            self._p("Bandwidth", int, self.bandwidth)],
             ["t_high", "t_low", "Ewe", "I"])
 
     def stop(self) -> None:

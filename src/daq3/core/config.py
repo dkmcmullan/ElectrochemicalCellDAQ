@@ -26,7 +26,7 @@ THERMISTOR_NAMES = ("sideA_inlet", "sideA_outlet", "sideB_inlet", "sideB_outlet"
 EIS_MODES = ("off", "each_flow", "each_cycle")
 POTENTIOSTATS = ("vsp300", "none")
 EXTRA_KINDS = ("RES", "FRES", "VDC")          # 2-wire ohms, 4-wire ohms, DC volts
-VSP_I_RANGES = ("booster", "1A", "100mA", "10mA", "auto")
+VSP_I_RANGES = ("booster", "1A", "100mA", "10mA")      # auto-range isn't allowed in CP
 TIMEOUT_ACTIONS = ("warn", "abort")
 
 
@@ -95,6 +95,7 @@ class Instruments:
     vsp300_sdk_path: str = r"C:\EC-Lab Development Package"
     vsp300_i_range: str = "booster"
     vsp300_record_dt_s: float = 1.0
+    vsp300_bandwidth: int = 5               # control-loop bandwidth 1 (slowest) .. 9 (fastest)
 
 
 @dataclass(frozen=True)
@@ -270,6 +271,7 @@ def parse_station(text: str, name: str = "station.toml", base_dir: Path | None =
             vsp300_sdk_path=_str(ins, "vsp300_sdk_path", w, default=r"C:\EC-Lab Development Package"),
             vsp300_i_range=_str(ins, "vsp300_i_range", w, choices=VSP_I_RANGES, default="booster"),
             vsp300_record_dt_s=_num(ins, "vsp300_record_dt_s", w, positive=True, default=1.0),
+            vsp300_bandwidth=_num(ins, "vsp300_bandwidth", w, lo=1, hi=9, integer=True, default=5),
         ),
         agilent=AgilentChannels(
             slot=_num(ch, "slot", w, lo=1, hi=3, integer=True),

@@ -89,7 +89,8 @@ STATION_FORM: list[tuple[str, list[Field]]] = [
                      Field(("instruments", "potentiostat"), "Potentiostat", "choice", {"limits": ["vsp300", "none"]}),
                      Field(("instruments", "vsp300_sdk_path"), "EC-Lab Development Package folder", "str"),
                      Field(("instruments", "vsp300_i_range"), "VSP-300 current range", "choice",
-                           {"limits": ["booster", "1A", "100mA", "10mA", "auto"]}),
+                           {"limits": ["booster", "1A", "100mA", "10mA"]}),
+                     Field(("instruments", "vsp300_bandwidth"), "VSP-300 bandwidth (1 slow .. 9 fast)", "int"),
                      Field(("instruments", "vsp300_record_dt_s"), "VSP-300 record interval", "float",
                            {"suffix": " s"})]),
     ("Agilent channels (slot*100 + channel; thermistor sense = channel + 10)", [

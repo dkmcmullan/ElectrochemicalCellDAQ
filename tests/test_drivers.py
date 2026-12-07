@@ -182,6 +182,7 @@ def test_vsp_cp_points_land_on_the_engine_clock_with_limits_in_hardware():
     v.start_cp(0.5, 60.0, -0.3, 0.3)
     file, parms = v.api.loaded[-1]
     assert file == "cplimit4.ecc" and parms["I_Range"] == 10 and parms["Duration_step"] == 60.0
+    assert parms["Bandwidth"] == 5
     assert (parms["Test1_Config"], parms["Test1_Value"]) == (limit_test_config("max"), 0.3)
     assert (parms["Test2_Config"], parms["Test2_Value"]) == (limit_test_config("min"), -0.3)
     v.api.cp_block([(0.0, 0.01, 0.5), (1.0, 0.02, 0.5)], start=5.0)
