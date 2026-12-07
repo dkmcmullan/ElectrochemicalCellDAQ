@@ -6,7 +6,7 @@
 visa_backend = "@ivi"
 agilent = "USB0::0x0957::0x2007::MY49003738::INSTR"
 potentiostat = "vsp300"           # "none" = temperatures + pumps only (Manual sessions), no current or EIS
-vsp300_address = "TBD"            # "USB0", or the instrument's IP address over Ethernet
+vsp300_address = "USB0"            # "USB0", or the instrument's IP address over Ethernet
 vsp300_channel = 1
 booster = true
 vsp300_sdk_path = 'C:\EC-Lab Development Package'   # where kbio/ and EClib64.dll are (searched recursively)
