@@ -4,7 +4,9 @@ All thermistors share a stirred bath with the NIST-traceable reference. At each
 bath temperature, once it has settled:
 
   1. Capture a point (averages N scans per channel, logs it with your reference):
-       python tools/thermistor_cal.py capture --ref-start 15.012 --ref-end 15.010 --scans 60
+       python tools/thermistor_cal.py capture --scans 60
+     It asks for the reference reading before the scans and again after them
+     (or pass --ref-start up front; --ref for a single reading, no prompts).
 
      Or import a point you already logged with `daq3 check agilent`:
        python tools/thermistor_cal.py import cal_15C.txt --ref-start 15.012 --ref-end 15.010
@@ -120,12 +122,21 @@ def read_points(path: Path) -> list[dict]:
 
 
 # ---------------------------------------------------------------- commands
+def ask_float(prompt: str) -> float:
+    while True:
+        try:
+            return float(input(prompt).strip())
+        except ValueError:
+            print("  enter a number, e.g. 15.179")
+
+
 def cmd_capture(a) -> int:
     from daq3.core.config import load_station
     from daq3.core.thermistor import load_thermistor_calibration
     from daq3.core.clock import RealClock
     from daq3.engine.engine import make_instruments
-    ref = reference(a)
+    if a.ref is None and a.ref_start is None:
+        a.ref_start = ask_float("Reference thermometer now (°C): ")
     chmap = channel_map(a.station)
     cfg = load_station(a.station)
     therm, _ = load_thermistor_calibration(cfg.thermistor_calibration, cfg.agilent.slot, cfg.agilent.thermistors)
@@ -144,6 +155,9 @@ def cmd_capture(a) -> int:
     finally:
         scanner.close()
     print()
+    if a.ref is None and a.ref_end is None:
+        a.ref_end = ask_float("Scans done. Reference thermometer now (°C): ")
+    ref = reference(a)
     append_points(a.points, summarize(samples, chmap, ref, "capture", a.label))
     return 0
 
@@ -269,8 +283,9 @@ def main(argv=None) -> int:
 
     def ref_args(sp):
         sp.add_argument("--ref", type=float, help="reference thermometer °C (single reading)")
-        sp.add_argument("--ref-start", type=float, help="reference °C at the start of the capture")
-        sp.add_argument("--ref-end", type=float, help="reference °C at the end (the two are averaged)")
+        sp.add_argument("--ref-start", type=float, help="reference °C at the start (capture asks if omitted)")
+        sp.add_argument("--ref-end", type=float, help="reference °C at the end (the two are averaged); "
+                        "capture asks for it after the scans")
         sp.add_argument("--label", help="point name (default: e.g. 15.01C_103522); reusing one replaces it")
 
     sp = sub.add_parser("capture", help="read the Agilent N times and save the averaged point")
