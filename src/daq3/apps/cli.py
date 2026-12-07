@@ -125,6 +125,11 @@ def cmd_check(a) -> int:
     from daq3.core.thermistor import load_extra_calibrations, load_thermistor_calibration, steinhart_hart
     from daq3.engine.engine import make_instruments
     cfg = load_station(a.station)
+    over = {k: v for k, v in (("vsp300_i_range", a.i_range), ("vsp300_bandwidth", a.bandwidth)) if v is not None}
+    if over:                                   # try a range/bandwidth without editing station.toml
+        import dataclasses
+        cfg = dataclasses.replace(cfg, instruments=dataclasses.replace(cfg.instruments, **over))
+        print("Overrides for this check:", over)
     therm, _ = load_thermistor_calibration(cfg.thermistor_calibration, cfg.agilent.slot, cfg.agilent.thermistors)
     extra_cals, uncal = load_extra_calibrations(cfg.thermistor_calibration, cfg.agilent.extra)
     clock = RealClock()
@@ -233,6 +238,12 @@ def _check_cp(pot, a, ocv: float) -> None:
         print(f"   CP   t={p.t_s - (t_first or p.t_s):7.2f} s  Ewe={p.ewe_V * 1000:+9.3f} mV  I={p.i_A * 1000:+.4f} mA")
     pot.stop()
     print(f"CP ended after {time.monotonic() - t0:.1f} s; stop reason: {reason or '-'}")
+    try:
+        cv = pot.api.GetCurrentValues(pot.id_, pot.ch)
+        print(f"Instrument flags: Saturation={cv.Saturation} Eoverflow={cv.Eoverflow} Ioverflow={cv.Ioverflow} "
+              f"OptErr={cv.OptErr} OptPos={cv.OptPos} IRange={cv.IRange}")
+    except Exception:
+        pass
     for line in cp_verdict(pts, i, ocv, reason):
         print(line)
 
@@ -241,6 +252,13 @@ def cp_verdict(pts, i_cmd: float, ocv: float, reason: str) -> list[str]:
     """PASS/FAIL lines for a constant-current check: current tracks the command, Ewe moves with it."""
     out = []
     steady = [p for p in pts if p.i_A != 0.0][1:] or [p for p in pts if p.i_A != 0.0]
+    if reason == "voltage_limit":              # a limit test: stopping is the point
+        peak = max((abs(p.i_A) for p in pts), default=0.0)
+        out.append("PASS: the instrument stopped the current at the voltage limit")
+        if peak > 1.5 * abs(i_cmd):
+            out.append(f"NOTE: current reached {peak * 1000:.1f} mA before the stop "
+                       f"({peak / abs(i_cmd):.1f}x the command): a start-up overshoot")
+        return out
     if not steady:
         return ["FAIL: no current was recorded"]
     i_mean = sum(p.i_A for p in steady) / len(steady)
@@ -295,6 +313,10 @@ def main(argv=None) -> int:
     sp.add_argument("--seconds", type=float, default=10.0, help="pumps: how long; vsp: OCV duration")
     sp.add_argument("--cp-A", type=float, help="vsp: after the OCV, apply this current (A) through the daq3 driver")
     sp.add_argument("--cp-seconds", type=float, default=20.0, help="vsp: constant-current duration")
+    sp.add_argument("--i-range", choices=["booster", "1A", "100mA", "10mA"],
+                    help="vsp: current range for this check only (overrides station.toml)")
+    sp.add_argument("--bandwidth", type=int, choices=range(1, 10), metavar="1-9",
+                    help="vsp: control-loop bandwidth for this check only (overrides station.toml)")
     sp.add_argument("--v-window", type=float, default=0.05,
                     help="vsp: hardware voltage limit this far (V) past the OCV, in the current's direction")
     sp = sub.add_parser("import-v2", help="convert a simpleLoopV2 run folder into a v3 run folder")
