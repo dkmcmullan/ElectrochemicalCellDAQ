@@ -4,6 +4,8 @@ Stages 1–4 of the v3 rebuild: core, fake instruments, database, engine, comman
 post-run report, v2 import, the full control window, and (stage 4) the real instrument drivers. Design and dependencies live in the
 "Brayton Electrochemical Cycle" project docs (`daq-v3-design.md`, `daq-v3-dependencies.md`).
 
+**Running an experiment on the lab bench? Start with [QUICKSTART.md](QUICKSTART.md).**
+
 ## Quick start (any computer, no hardware)
 
 ```bash
