@@ -347,6 +347,9 @@ class ConstantCurrent(Step):
                   "duration_s": ctx.clock.now() - start, "planned_s": duration, "stop_reason": reason}
         if reason == "voltage_limit":
             raise Fault(f"{self.label}: cell voltage limit reached; potentiostat stopped the current")
+        if reason == "overload":
+            raise Fault(f"{self.label}: potentiostat reported saturation/overflow and was stopped; "
+                        "check the cell leads before applying current again")
         if self.target is not None and abs(ctx.charge.charge_C - self.target) > self.tolerance_C:
             raise Fault(f"{self.label}: charge residual {ctx.charge.charge_C - self.target:+.3f} C exceeds "
                         f"±{self.tolerance_C:g} C")

@@ -26,6 +26,7 @@ from daq3.core.measurements import EisPoint, PotPoint
 
 I_RANGES = {"10mA": 8, "100mA": 9, "1A": 10, "booster": 11, "auto": 12}
 E_RANGE_2V5 = 0
+E_RANGE_V = 2.5
 BANDWIDTH = 8
 OCV_MAX_S = 864_000.0        # 10 days; longer OCV requests are capped
 STATE_STOP = 0
@@ -153,7 +154,24 @@ class VSP300:
             self._p("Record_every_dE", float, 1.0),
             self._p("E_Range", int, E_RANGE_2V5)], cols)
 
+    def _precheck_cp(self, v_min: float, v_max: float) -> None:
+        """Refuse limits the instrument can't see, and refuse to start if Ewe is already outside them
+        (a sign that the leads are off or reversed)."""
+        cv = self.api.GetCurrentValues(self.id_, self.ch)
+        lo, hi = float(cv.EweRangeMin), float(cv.EweRangeMax)
+        if not hi > lo:
+            lo, hi = -E_RANGE_V, E_RANGE_V
+        if not (lo < v_min < v_max < hi):
+            raise ValueError(f"Voltage limits {v_min:+.3f}..{v_max:+.3f} V must lie inside the measuring range "
+                             f"{lo:+.2f}..{hi:+.2f} V, or a pinned reading could never trip them")
+        ewe = float(cv.Ewe)
+        if not v_min <= ewe <= v_max:
+            raise RuntimeError(f"Ewe is {ewe:+.4f} V, already outside the limits {v_min:+.3f}..{v_max:+.3f} V; "
+                               "not applying current. Check the cell leads (P1+S1 together, P2+S2+S3 together).")
+
     def start_cp(self, current_A: float, duration_s: float, v_min: float, v_max: float) -> None:
+        self.stop()
+        self._precheck_cp(v_min, v_max)
         self._start("CP", "cplimit", [
             self._p("Current_step", float, float(current_A)),
             self._p("vs_initial", bool, False),
@@ -216,6 +234,8 @@ class VSP300:
         if not tech or self.running():
             return ""
         self._pending += self._read()                    # make sure last_t includes the final points
+        if tech.get("overload"):
+            return "overload"
         if tech["stopped"]:
             return "stopped"
         if tech["kind"] == "CP" and tech["last_t"] < tech["duration"] - 2 * self.record_dt_s:
@@ -233,6 +253,10 @@ class VSP300:
         out: list[PotPoint] = []
         for _ in range(50):                               # GetData returns at most one buffer per call
             cv, info, record = self.api.GetData(self.id_, self.ch)
+            if tech["kind"] == "CP" and not tech.get("overload") and \
+                    (getattr(cv, "Saturation", 0) or getattr(cv, "Eoverflow", 0) or getattr(cv, "Ioverflow", 0)):
+                self.api.StopChannel(self.id_, self.ch)      # the control loop has lost the cell
+                tech["overload"] = True
             if info.NbRows == 0:
                 if cv.State == STATE_STOP:
                     tech["ended"] = True

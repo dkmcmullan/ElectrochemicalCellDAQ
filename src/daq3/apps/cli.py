@@ -208,24 +208,57 @@ def _check_cp(pot, a, ocv: float) -> None:
     i, win = a.cp_A, a.v_window
     if not 0 < abs(i) <= a.max_current_A:
         raise ValueError(f"--cp-A must be non-zero and within the station's max_current_A ({a.max_current_A:g} A)")
-    v_min, v_max = (ocv - 1.0, ocv + win) if i > 0 else (ocv - win, ocv + 1.0)
+    if ocv is None:
+        raise RuntimeError("no OCV reading, so no safe limits can be set")
+    # the far side of the window stays close too, and inside the +/-2.5 V measuring range
+    v_min, v_max = (ocv - 0.2, ocv + win) if i > 0 else (ocv - win, ocv + 0.2)
+    v_min, v_max = max(v_min, -2.45), min(v_max, 2.45)
     print(f"\n-- CP {i * 1000:+g} mA for up to {a.cp_seconds:g} s; limits {v_min:.4f} .. {v_max:.4f} V "
           f"(OCV {ocv:.4f} V, window {win * 1000:g} mV)")
     pot.start_cp(i, a.cp_seconds, v_min, v_max)
     t0 = time.monotonic()
     t_first = None
+    pts = []
     while time.monotonic() - t0 < a.cp_seconds + 5:
         time.sleep(1.0)
         for p in pot.poll():
             t_first = p.t_s if t_first is None else t_first
+            pts.append(p)
             print(f"   CP   t={p.t_s - t_first:7.2f} s  Ewe={p.ewe_V * 1000:+9.3f} mV  I={p.i_A * 1000:+.4f} mA")
         if not pot.running():
             break
     reason = pot.stop_reason()
     for p in pot.poll():
+        pts.append(p)
         print(f"   CP   t={p.t_s - (t_first or p.t_s):7.2f} s  Ewe={p.ewe_V * 1000:+9.3f} mV  I={p.i_A * 1000:+.4f} mA")
     pot.stop()
     print(f"CP ended after {time.monotonic() - t0:.1f} s; stop reason: {reason or '-'}")
+    for line in cp_verdict(pts, i, ocv, reason):
+        print(line)
+
+
+def cp_verdict(pts, i_cmd: float, ocv: float, reason: str) -> list[str]:
+    """PASS/FAIL lines for a constant-current check: current tracks the command, Ewe moves with it."""
+    out = []
+    steady = [p for p in pts if p.i_A != 0.0][1:] or [p for p in pts if p.i_A != 0.0]
+    if not steady:
+        return ["FAIL: no current was recorded"]
+    i_mean = sum(p.i_A for p in steady) / len(steady)
+    i_peak = max(abs(p.i_A) for p in steady)
+    err = abs(i_mean - i_cmd) / abs(i_cmd)
+    out.append(f"{'PASS' if err <= 0.10 else 'FAIL'}: mean current {i_mean * 1000:+.3f} mA vs "
+               f"{i_cmd * 1000:+.3f} mA commanded ({err * 100:.1f}% off; limit 10%)")
+    if i_peak > 1.5 * abs(i_cmd):
+        out.append(f"FAIL: current peaked at {i_peak * 1000:.1f} mA, over 1.5x the command")
+    dv = steady[-1].ewe_V - ocv
+    same_way = dv * i_cmd > 0
+    out.append(f"{'PASS' if same_way else 'FAIL'}: Ewe moved {dv * 1000:+.2f} mV "
+               f"({'with' if same_way else 'AGAINST'} the current's sign)")
+    if reason == "overload":
+        out.append("FAIL: the potentiostat reported saturation/overflow")
+    if any(line.startswith("FAIL") for line in out):
+        out.append("Don't apply current to the cell until this passes: check P1+S1 on one side, P2+S2+S3 on the other.")
+    return out
 
 
 def main(argv=None) -> int:
