@@ -313,6 +313,7 @@ def _nyquist_xy(spectrum: list[dict]):
 
 
 GRID_LINE = "#b3b3b3"
+JACKET_TINTS = {"A": "#9cc6f5", "B": "#f9b99a"}     # light steps of the side A blue / side B orange
 
 
 class MonitorTab(QWidget):
@@ -363,7 +364,8 @@ class MonitorTab(QWidget):
                 dashed = key in panel.dashed
                 color = NEUTRAL if dashed else SERIES_COLORS[ci % len(SERIES_COLORS)]
                 ci += 0 if dashed else 1
-                pen = pg.mkPen(color, width=1.5, style=Qt.DashLine if dashed else Qt.SolidLine)
+                width = 2.0 if k == 0 else 1.5             # ΔT cell lines sit bold over the light jacket lines
+                pen = pg.mkPen(color, width=width, style=Qt.DashLine if dashed else Qt.SolidLine)
                 self.curves[key, id(p)] = (p, p.plot([], [], pen=pen, name=label, connect="finite"))
             if k == 0:
                 self.dt_plot = p
@@ -399,12 +401,13 @@ class MonitorTab(QWidget):
         self.clear()
 
     def _jacket_curve(self, key: str):
-        """Jacket ΔT lines appear once their channels do: same hue as the side, dashed."""
+        """Jacket ΔT lines appear once their channels do: a light tint of their side's hue, thin, drawn
+        under the cell lines. (Dashes vanish in noisy data; lightness and weight don't.)"""
         side = key[len("dT_jacket"):-len("_K")]
-        color = SERIES_COLORS[1] if side.startswith("B") else SERIES_COLORS[0]
-        pen = pg.mkPen(color, width=1.5, style=Qt.DashLine)
-        self.curves[key, id(self.dt_plot)] = (self.dt_plot, self.dt_plot.plot([], [], pen=pen, name=f"Jacket {side}",
-                                                                          connect="finite"))
+        color = JACKET_TINTS["B" if side.startswith("B") else "A"]
+        curve = self.dt_plot.plot([], [], pen=pg.mkPen(color, width=1.0), name=f"Jacket {side}", connect="finite")
+        curve.setZValue(-1)
+        self.curves[key, id(self.dt_plot)] = (self.dt_plot, curve)
 
     def clear(self):
         self.data = {"t": []}
