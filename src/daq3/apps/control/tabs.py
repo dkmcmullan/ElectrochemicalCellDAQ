@@ -355,7 +355,7 @@ class MonitorTab(QWidget):
                 p.getAxis("bottom").setStyle(showValues=False)
             else:
                 p.setLabel("bottom", "Elapsed time [h]")
-            legend = p.addLegend(offset=(-5, 5), labelTextSize="8pt", brush=pg.mkBrush(255, 255, 255, 210))
+            legend = p.addLegend(offset=(5, -5), labelTextSize="8pt", brush=pg.mkBrush(255, 255, 255, 210))
             if self.plots:
                 p.setXLink(self.plots[0])
             ci = 0
@@ -524,7 +524,7 @@ class EisHistoryTab(QWidget):
         tp.setLabel("left", "R [mΩ]")
         tp.setLabel("bottom", "Elapsed time [h]")
         tp.getAxis("left").enableAutoSIPrefix(False)
-        tp.addLegend(offset=(-5, 5), labelTextSize="8pt", brush=pg.mkBrush(255, 255, 255, 210))
+        tp.addLegend(offset=(5, -5), labelTextSize="8pt", brush=pg.mkBrush(255, 255, 255, 210))
         style = dict(symbol="o", symbolSize=8, symbolPen=pg.mkPen("w", width=1))
         self.hfr = tp.plot([], [], pen=pg.mkPen(SERIES_COLORS[0], width=2), symbolBrush=SERIES_COLORS[0],
                            name="HFR (ohmic)", **style)
