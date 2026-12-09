@@ -172,6 +172,7 @@ class MonitorTab(QWidget):
               ("T_sideB_outlet_C", "B outlet", "°C", 3), ("T_sideB_tank_C", "B tank", "°C", 3),
               ("T_ambient_C", "Ambient", "°C", 3), ("dT_A_K", "ΔT A", "K", 4), ("dT_B_K", "ΔT B", "K", 4),
               ("V_agilent_V", "V Agilent", "V", 5), ("V_vsp_V", "V potentiostat", "V", 5),
+              ("dV_mV", "V pot − Agilent", "mV", 2),
               ("I_A", "Current", "A", 4), ("Q_C", "Net charge", "C", 2), ("soc_A", "SOC A", "", 4),
               ("soc_B", "SOC B", "", 4), ("flow_A_ml_min", "Flow A", "mL/min", 3),
               ("flow_B_ml_min", "Flow B", "mL/min", 3))
@@ -239,12 +240,17 @@ class MonitorTab(QWidget):
             return
         self.data["t"].extend(r["t_run_s"] / 3600 for r in rows)
         t = np.asarray(self.data["t"])
+        # Each column is extended once, even when it's drawn on several panels (ambient is on
+        # both side A and side B). Extending it once per curve made the arrays longer than t,
+        # pyqtgraph raised, and the Latest scan box below never updated.
+        for key in {key for _, key in self.curves}:
+            self.data.setdefault(key, []).extend(np.nan if r.get(key) is None else r[key] for r in rows)
         for (k, key), curve in self.curves.items():
-            col = self.data.setdefault(key, [])
-            col.extend(np.nan if r.get(key) is None else r[key] for r in rows)
-            y = np.asarray(col, dtype=float)
+            y = np.asarray(self.data[key], dtype=float)
             curve.setData(t, y) if np.isfinite(y).any() else curve.setData([], [])
-        last = rows[-1]
+        last = dict(rows[-1])
+        va, vv = last.get("V_agilent_V"), last.get("V_vsp_V")
+        last["dV_mV"] = None if va is None or vv is None else 1000 * (vv - va)
         for key, _, _, nd in self.LATEST:
             v = last.get(key)
             self.values[key].setText("–" if v is None or not math.isfinite(v) else f"{v:.{nd}f}")

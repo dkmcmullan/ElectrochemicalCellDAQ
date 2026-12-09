@@ -120,3 +120,18 @@ def test_engine_thread_runs_a_recipe(tmp_path, station_path, tiny_recipe):
     eng.commands.put(StartRun(station_path, tiny_recipe, tmp_path / "runs", fake=True, speed=0))
     assert eng.finished.wait(timeout=30)
     assert eng.last_outcome == "COMPLETE" and eng.run_folder.exists()
+
+
+def test_voltage_messages_show_both_readings(station_path):
+    import math
+    from daq3.core.config import THERMISTOR_NAMES, load_station
+    from daq3.engine import safety
+    lim = load_station(station_path).limits
+    s = {f"T_{n}_C": 20.0 for n in THERMISTOR_NAMES}
+    s.update(V_agilent_V=0.100, V_vsp_V=0.150, soc_A=math.nan, soc_B=math.nan, I_A=0.0, scan_s=1.0)
+    faults, warnings = safety.check(s, lim, current_cmd=0.0, current_on_for_s=0.0, gap_s=0.0, sample_interval_s=5.0)
+    msg = dict(warnings)["voltage_agreement"]
+    assert "+50.0 mV" in msg and "Agilent +0.1000 V" in msg and "potentiostat +0.1500 V" in msg
+    s["V_agilent_V"] = 0.5
+    faults, _ = safety.check(s, lim, current_cmd=0.0, current_on_for_s=0.0, gap_s=0.0, sample_interval_s=5.0)
+    assert any("Agilent +0.5000 V" in f and "potentiostat +0.1500 V" in f for f in faults)
