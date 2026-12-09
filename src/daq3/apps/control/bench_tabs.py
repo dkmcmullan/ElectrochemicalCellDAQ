@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from pyqtgraph.parametertree import ParameterTree
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QDoubleSpinBox, QFormLayout, QGroupBox,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QScrollArea,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -85,8 +85,35 @@ class AdminTab(QWidget):
         self.calibration.setText("<br>".join(lines))
 
 
+class _NumberBox(QDoubleSpinBox):
+    """A spin box you can type into. A plain QDoubleSpinBox with a unit suffix rejects most typing:
+    a click lands the cursor in the suffix, where Backspace does nothing, and once every decimal
+    place is filled any new digit is refused. Selecting the whole number on focus makes typing
+    replace it, which is what people expect."""
+
+    def __init__(self):
+        super().__init__()
+        self._fresh = True                          # next click selects everything
+        self.lineEdit().installEventFilter(self)   # clicks land on the inner line edit
+
+    def eventFilter(self, obj, e):
+        if e.type() == QEvent.MouseButtonRelease and self._fresh:
+            self._fresh = False
+            self.selectAll()
+        return super().eventFilter(obj, e)
+
+    def focusInEvent(self, e):
+        super().focusInEvent(e)
+        QTimer.singleShot(0, self.selectAll)        # Tab in: typing replaces the number
+
+    def focusOutEvent(self, e):
+        self._fresh = True
+        super().focusOutEvent(e)
+
+
 def _spin(lo, hi, value, step, suffix, decimals=3):
-    s = QDoubleSpinBox()
+    s = _NumberBox()
+    s.setCorrectionMode(QDoubleSpinBox.CorrectToNearestValue)    # out-of-range typing snaps to the limit
     s.setRange(lo, hi)
     s.setDecimals(decimals)
     s.setSingleStep(step)
