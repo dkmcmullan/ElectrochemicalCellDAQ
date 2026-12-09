@@ -141,3 +141,16 @@ def test_manual_session_from_the_window(app, root, tmp_path, bench):
     finally:
         w.close()
         pump(app, 0.2)
+
+
+def test_latest_scan_updates_with_every_poll(app):
+    """Ambient is drawn on two panels; that once made the arrays mismatch and froze Latest scan."""
+    from daq3.apps.control.tabs import MonitorTab
+    m = MonitorTab()
+    row = lambda t, v: {"t_run_s": t, "t_unix": 1.8e9 + t, "T_ambient_C": 22.0 + t,      # noqa: E731
+                        "V_agilent_V": v, "V_vsp_V": v + 0.005}
+    m.add_samples([row(0.0, 0.10)])
+    m.add_samples([row(5.0, 0.20), row(10.0, 0.30)])
+    assert m.values["T_ambient_C"].text() == "32.000"
+    assert m.values["V_agilent_V"].text() == "0.30000"
+    assert m.values["dV_mV"].text() == "5.00"

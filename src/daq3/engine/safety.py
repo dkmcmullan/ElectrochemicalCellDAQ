@@ -11,6 +11,10 @@ import math
 from daq3.core.config import Limits, THERMISTOR_NAMES
 
 
+def _v(x: float) -> str:
+    return f"{x:+.4f} V" if math.isfinite(x) else "no reading"
+
+
 def check(s: dict, lim: Limits, *, current_cmd: float, current_on_for_s: float,
           gap_s: float, sample_interval_s: float) -> tuple[list[str], list[tuple[str, str]]]:
     """Returns (faults, warnings). Each warning is (key, message); the key de-duplicates it."""
@@ -26,10 +30,12 @@ def check(s: dict, lim: Limits, *, current_cmd: float, current_on_for_s: float,
                           f"[{lim.temperature_min_C:g}, {lim.temperature_max_C:g}]")
 
     v = s["V_agilent_V"]
+    vv = s["V_vsp_V"]
+    both = f"(Agilent {_v(v)}, potentiostat {_v(vv)})"
     if not math.isfinite(v):
-        faults.append("Agilent cell voltage invalid")
+        faults.append(f"Agilent cell voltage invalid: read {v!r}; potentiostat reads {_v(vv)}")
     elif not lim.cell_voltage_min_V <= v <= lim.cell_voltage_max_V:
-        faults.append(f"cell voltage {v:+.4f} V outside [{lim.cell_voltage_min_V:g}, {lim.cell_voltage_max_V:g}]")
+        faults.append(f"cell voltage outside [{lim.cell_voltage_min_V:g}, {lim.cell_voltage_max_V:g}] V {both}")
 
     for side in ("A", "B"):
         soc = s[f"soc_{side}"]
@@ -46,9 +52,10 @@ def check(s: dict, lim: Limits, *, current_cmd: float, current_on_for_s: float,
     elif gap_s > lim.max_sample_gap_s:
         warnings.append(("sample_gap", f"{gap_s:.1f} s between scans (limit {lim.max_sample_gap_s:g} s)"))
 
-    vv = s["V_vsp_V"]
     if math.isfinite(v) and math.isfinite(vv) and abs(vv - v) > lim.voltage_agreement_V and not current_cmd:
-        warnings.append(("voltage_agreement", f"VSP and Agilent cell voltages disagree by {1000 * (vv - v):+.1f} mV at zero current"))
+        warnings.append(("voltage_agreement",
+                         f"VSP and Agilent cell voltages disagree by {1000 * (vv - v):+.1f} mV at zero current "
+                         f"{both}; warning limit ±{1000 * lim.voltage_agreement_V:g} mV"))
 
     if s["scan_s"] > sample_interval_s:
         warnings.append(("slow_scan", f"scan took {s['scan_s']:.1f} s, longer than the {sample_interval_s:g} s interval"))
