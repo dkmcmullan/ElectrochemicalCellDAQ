@@ -20,15 +20,16 @@ For the lab PC (Windows). Everything below runs from the repo folder.
 
 - **Close EC-Lab.** It holds the VSP-300 and daq3 can't connect while it's open.
 - Booster cable: **P1 + S1 → working (+)**, **P2 + S2 + S3 → counter (−)**, ground unconnected.
+- Open windows powershell or terminal
 - Navigate to the folder containing the repository.  This is most easily done in terminal via:
   ```
   cd "C:\path_to_folder\ElectrochemicalCellDAQ"
   ```
 - **Note the above path is a placeholder!  Input your specific path to the command, with quotation marks around it**
 - Once this is complete, run:
-```
-conda activate daq3
-```
+   ```
+   conda activate daq3
+   ```
 - **Confirm cell is connected fully before running instrument checks**
 - Check each instrument (no data is saved; Ctrl+C stops safely):
   ```
