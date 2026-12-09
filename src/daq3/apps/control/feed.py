@@ -21,6 +21,8 @@ class RunFeed:
         self.steps: list[dict] = []
         self.status: dict = {}
         self.meta: dict = {}
+        self.spectra: dict[int, list[dict]] = {}     # EIS sweeps by step index
+        self.eis_changed = False                     # set by poll() when a sweep was added
         self._last_t = -1.0
         self._last_event = 0
         self._steps_sig = None
@@ -46,6 +48,7 @@ class RunFeed:
             new_e = reader.events_since(self.con, self._last_event)
             self.status = reader.status(self.con)
             steps = reader.steps(self.con)
+            spectra = reader.eis_spectra(self.con) if self._eis_due(steps) else None
         except Exception:
             return [], [], False          # writer mid-checkpoint; try again next tick
         if new_s:
@@ -54,12 +57,32 @@ class RunFeed:
         if new_e:
             self._last_event = new_e[-1]["id"]
             self.events.extend(new_e)
+        self.eis_changed = spectra is not None and spectra.keys() != self.spectra.keys()
+        if self.eis_changed:
+            self.spectra = spectra
         sig = [(s["idx"], s["outcome"], s["started_run_s"]) for s in steps]
         changed = sig != self._steps_sig
         self._steps_sig, self.steps = sig, steps
         if not self.meta:
             self.meta = reader.meta(self.con)
         return new_s, new_e, changed
+
+    def _eis_due(self, steps: list[dict]) -> bool:
+        """Re-read the eis table only when an EIS step has finished that isn't loaded yet."""
+        return any(s["kind"] == "eis" and s.get("outcome") and s["idx"] not in self.spectra for s in steps)
+
+    def eis_rows(self) -> list[dict]:
+        """One entry per EIS sweep so far, oldest first: step, time, conditions, result and spectrum."""
+        out, column = [], ""
+        for s in self.steps:
+            if s["kind"] == "set_flow":
+                column = s["label"]
+            if s["kind"] != "eis" or s["idx"] not in self.spectra:
+                continue
+            res = s.get("result") or {}
+            out.append({"idx": s["idx"], "label": s["label"], "column": column, "t_run_s": s.get("started_run_s"),
+                        "t_unix": s.get("ended_unix"), "result": res, "spectrum": self.spectra[s["idx"]]})
+        return out
 
     def heartbeat_age_s(self) -> float | None:
         hb = self.status.get("heartbeat_unix")

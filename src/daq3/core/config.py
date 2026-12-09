@@ -321,21 +321,32 @@ class Electrolyte:
 
 @dataclass(frozen=True)
 class Setup:
-    """WHAT the experiment is (Test setup tab)."""
+    """WHAT the experiment is (Test setup tab).
+
+    The sweep is a table with one column per step: side A flow, side B flow and
+    current density. Columns run left to right.
+    """
     template: str
-    flows_ml_min: tuple[float, ...]            # side A (pump A), one entry per flow step
+    flows_ml_min: tuple[float, ...]            # side A (pump A), one entry per step
     cycles_per_flow: int
-    current_density_mA_cm2: float
+    current_densities_mA_cm2: tuple[float, ...]   # one per step (a single number in the file = same for all)
     first_soc_direction: int
     charge_balance_tolerance_C: float
     pre_pump_soak: bool
     pump_startup_observe: bool
     eis: str
     flows_B_ml_min: tuple[float, ...] = ()     # side B (pump B); empty = same as side A
+    half_cycles_s: tuple[float | None, ...] = ()   # per step; None (0 in the file) = sequence.half_cycle_s
 
     def flow_pairs(self) -> tuple[tuple[float, float], ...]:
         """(A, B) flow for each flow step."""
         return tuple(zip(self.flows_ml_min, self.flows_B_ml_min or self.flows_ml_min))
+
+    def sweep(self) -> tuple[tuple[float, float, float, float | None], ...]:
+        """(side A flow, side B flow, current density mA/cm², half-cycle s or None for the Sequence
+        tab's default) for each step, in run order."""
+        halves = self.half_cycles_s or (None,) * len(self.flows_ml_min)
+        return tuple((a, b, j, h) for (a, b), j, h in zip(self.flow_pairs(), self.current_densities_mA_cm2, halves))
 
 
 @dataclass(frozen=True)
@@ -383,10 +394,9 @@ class Recipe:
     source_text: str
     source_sha256: str
 
-    @property
-    def current_A(self) -> float:
-        """Magnitude of the half-cycle current."""
-        return self.setup.current_density_mA_cm2 / 1000 * self.area_cm2
+    def current_A(self, density_mA_cm2: float) -> float:
+        """Magnitude of the half-cycle current for a current density."""
+        return density_mA_cm2 / 1000 * self.area_cm2
 
 
 def _electrolyte(d: Mapping, where: str) -> Electrolyte:
@@ -449,6 +459,24 @@ def parse_recipe(text: str, name: str = "recipe") -> Recipe:
     if flows_B and len(flows_B) != len(flows):
         raise ConfigError(f"{w}.setup.flows_B_ml_min: has {len(flows_B)} entries but flows_ml_min has "
                           f"{len(flows)}; give one side-B flow per step, or [] for same as side A")
+    dens = s.get("current_density_mA_cm2")
+    if isinstance(dens, (int, float)) and not isinstance(dens, bool):
+        dens = [_num(s, "current_density_mA_cm2", f"{w}.setup", positive=True)] * len(flows)
+    elif not (isinstance(dens, list) and dens
+              and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0 for x in dens)):
+        raise ConfigError(f"{w}.setup.current_density_mA_cm2: need a positive number, or a list with one "
+                          f"positive current density per step")
+    elif len(dens) != len(flows):
+        raise ConfigError(f"{w}.setup.current_density_mA_cm2: has {len(dens)} entries but flows_ml_min has "
+                          f"{len(flows)}; give one current density per step")
+    halves = s.get("half_cycles_s", [])
+    if not (isinstance(halves, list)
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x >= 0 for x in halves)):
+        raise ConfigError(f"{w}.setup.half_cycles_s: need a list of durations in seconds, 0 = the sequence "
+                          f"default (or [] for the default everywhere)")
+    if halves and len(halves) != len(flows):
+        raise ConfigError(f"{w}.setup.half_cycles_s: has {len(halves)} entries but flows_ml_min has "
+                          f"{len(flows)}; give one per step (0 = default), or []")
     name = _str(run, "name", w).strip()
     if not name:
         raise ConfigError(f"{w}.run.name: must not be empty")
@@ -490,7 +518,8 @@ def parse_recipe(text: str, name: str = "recipe") -> Recipe:
             flows_ml_min=tuple(float(f) for f in flows),
             flows_B_ml_min=tuple(float(f) for f in flows_B),
             cycles_per_flow=_num(s, "cycles_per_flow", f"{w}.setup", lo=1, integer=True),
-            current_density_mA_cm2=_num(s, "current_density_mA_cm2", f"{w}.setup", positive=True),
+            current_densities_mA_cm2=tuple(float(x) for x in dens),
+            half_cycles_s=tuple(float(x) if x > 0 else None for x in halves),
             first_soc_direction=_sign(s, "first_soc_direction", f"{w}.setup"),
             charge_balance_tolerance_C=_num(s, "charge_balance_tolerance_C", f"{w}.setup", positive=True),
             pre_pump_soak=_bool(s, "pre_pump_soak", f"{w}.setup"),

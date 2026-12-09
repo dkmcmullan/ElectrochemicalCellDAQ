@@ -144,3 +144,35 @@ def test_side_b_flows(tmp_path, quick_recipe, station_path):
     p.write_text(text.replace("flows_B_ml_min = []", "flows_B_ml_min = [6, 4, 2]"))
     with pytest.raises(ConfigError, match="flows_B_ml_min"):
         load_recipe(p)
+
+
+def test_sweep_table_sets_current_per_column(tmp_path, quick_recipe, station_path):
+    from daq3.engine.steps import ConstantCurrent, SetFlow
+    from daq3.engine.templates import build_steps
+    text = quick_recipe.read_text()
+    r = load_recipe(quick_recipe)                        # a single number applies to every column
+    assert r.setup.sweep() == ((8.0, 8.0, 15.625, None), (12.0, 12.0, 15.625, None))
+    p = tmp_path / "matrix.toml"
+    p.write_text(text.replace("flows_ml_min = [8, 12]", "flows_ml_min = [15, 10, 10]")
+                     .replace("flows_B_ml_min = []", "flows_B_ml_min = [6, 4, 4]")
+                     .replace("current_density_mA_cm2 = 15.625", "current_density_mA_cm2 = [5, 5, 10]\n"
+                                                                  "half_cycles_s = [0, 0, 120]"))
+    r = load_recipe(p)
+    assert r.setup.sweep() == ((15.0, 6.0, 5.0, None), (10.0, 4.0, 5.0, None), (10.0, 4.0, 10.0, 120.0))
+    steps = build_steps(r, load_station(station_path))
+    blocks, current = [], None
+    for s in steps:
+        if isinstance(s, SetFlow) and s.a:
+            current = [s.label]
+            blocks.append(current)
+        elif isinstance(s, ConstantCurrent) and current is not None and s.duration_s:
+            current += [round(abs(s.current_A), 4), s.duration_s]
+    assert [b[0] for b in blocks] == ["Column 1: flow 15/6 mL/min, 5 mA/cm²", "Column 2: flow 10/4 mL/min, 5 mA/cm²",
+                                      "Column 3: flow 10/4 mL/min, 10 mA/cm², half-cycle 2 min"]
+    default = r.sequence.half_cycle_s
+    assert [b[2] for b in blocks] == [default, default, 120.0]       # blank (0) = Sequence tab default
+    area = r.area_cm2
+    assert [b[1] for b in blocks] == [round(5e-3 * area, 4), round(5e-3 * area, 4), round(10e-3 * area, 4)]
+    p.write_text(text.replace("current_density_mA_cm2 = 15.625", "current_density_mA_cm2 = [5, 5, 10]"))
+    with pytest.raises(ConfigError, match="one current density per step"):
+        load_recipe(p)
