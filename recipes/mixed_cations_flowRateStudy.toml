@@ -1,0 +1,53 @@
+# Short recipe for trying the software on fake instruments (about 3 simulated hours).
+# Same structure as a real experiment, with much shorter timings.
+
+[run]
+name = "100ma_flowRateStudy"
+notes = "This is for mixed cation iron electrolyte flow studies."
+
+[cell]
+area_cm2 = 64.0
+current_sign_for_soc_increase = 1
+
+[electrolyte.A]
+concentration_M = 0.9
+volume_ml = 200.0
+n_e = 1
+initial_soc = 0.80
+
+[electrolyte.B]
+concentration_M = 0.36
+volume_ml = 200.0
+n_e = 2
+initial_soc = 0.80
+
+[setup]
+template = "flow_sweep"
+flows_ml_min = [15, 10]                      # side A (pump A), one per flow step
+flows_B_ml_min = [6, 5]                     # side B per step; [] = same as side A
+cycles_per_flow = 1
+current_density_mA_cm2 = 1.56
+first_soc_direction = -1
+charge_balance_tolerance_C = 1.0
+pre_pump_soak = false
+pump_startup_observe = false
+eis = "each_cycle"
+
+[sequence]
+pre_pump_soak_s = 600
+pre_pump_baseline_s = 120
+pump_startup_observe_s = 300
+half_cycle_s = 60
+initial_equilibrate    = { min_s = 900, timeout_s = 2700, on_timeout = "warn" }
+subsequent_equilibrate = { min_s = 900, timeout_s = 2220, on_timeout = "warn" }
+post_eis_recovery      = { min_s = 0, timeout_s = 900, on_timeout = "warn" }
+inter_half_rest        = { min_s = 600, timeout_s = 1800, on_timeout = "warn" }
+final_rest_s = 0
+
+[eis]
+ocv_min_s = 120
+ocv_timeout_s = 900
+f_high_Hz = 100000.0
+f_low_Hz = 0.1
+amplitude_mV = 10.0
+points_per_decade = 6
