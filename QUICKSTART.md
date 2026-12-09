@@ -15,12 +15,21 @@ For the lab PC (Windows). Everything below runs from the repo folder.
 3. Check `station.toml` (or the **Admin** tab in the GUI). It holds the instrument addresses and channels.
    The VSP-300 is on USB at `"USB0"`, current range `"booster"`, **bandwidth 3** (5 runs away on the booster).
 
-Every session after that: open a terminal in the repo folder and run `conda activate daq3`.
 
 ## 2. Before each run
 
 - **Close EC-Lab.** It holds the VSP-300 and daq3 can't connect while it's open.
 - Booster cable: **P1 + S1 → working (+)**, **P2 + S2 + S3 → counter (−)**, ground unconnected.
+- Navigate to the folder containing the repository.  This is most easily done in terminal via:
+  ```
+  cd "C:\path_to_folder\ElectrochemicalCellDAQ"
+  ```
+- **Note the above path is a placeholder!  Input your specific path to the command, with quotation marks around it**
+- Once this is complete, run:
+```
+conda activate daq3
+```
+- **Confirm cell is connected fully before running instrument checks**
 - Check each instrument (no data is saved; Ctrl+C stops safely):
   ```
   python -m daq3 check agilent                   # every channel reads, thermistors show sensible °C
