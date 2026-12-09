@@ -22,6 +22,7 @@ import os
 import sys
 from pathlib import Path
 
+from daq3.core.config import current_range_problem
 from daq3.core.measurements import EisPoint, PotPoint
 
 I_RANGES = {"10mA": 8, "100mA": 9, "1A": 10, "booster": 11}
@@ -76,6 +77,7 @@ class VSP300:
         self.sdk = Path(sdk_path)
         self.clock = clock
         self.i_range = I_RANGES[i_range]
+        self.i_range_name = i_range
         self.record_dt_s = record_dt_s
         self.bandwidth = int(bandwidth)
         self.api = None
@@ -171,6 +173,8 @@ class VSP300:
                                "not applying current. Check the cell leads (P1+S1 together, P2+S2+S3 together).")
 
     def start_cp(self, current_A: float, duration_s: float, v_min: float, v_max: float) -> None:
+        if why := current_range_problem(self.i_range_name, current_A):     # last line of defence
+            raise ValueError(f"CP refused: {why}")
         self.stop()
         self._precheck_cp(v_min, v_max)
         self._start("CP", "cplimit", [

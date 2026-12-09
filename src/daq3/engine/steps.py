@@ -15,7 +15,7 @@ import math
 import statistics
 from typing import TYPE_CHECKING
 
-from daq3.core.config import EisSettings, EquilibrateTiming, THERMISTOR_NAMES
+from daq3.core.config import EisSettings, EquilibrateTiming, THERMISTOR_NAMES, current_range_problem
 from daq3.core.eis import frequencies, hfr_from_spectrum, low_freq_resistance, sweep_duration_s
 from daq3.core.stats import stable, trend
 from daq3.engine.context import Fault, RunContext
@@ -304,6 +304,8 @@ class ConstantCurrent(Step):
     def estimate(self, p):
         if abs(self.current_A) > p.cfg.limits.max_current_A:
             p.problem(f"{self.label}: {abs(self.current_A):g} A exceeds max_current_A {p.cfg.limits.max_current_A:g}")
+        if why := current_range_problem(p.cfg.instruments.vsp300_i_range, self.current_A):
+            p.problem(f"{self.label}: {why}")
         if self.target is not None:
             dq = self.target - p.charge
             if dq * self.current_A < 0:

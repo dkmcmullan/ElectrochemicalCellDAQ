@@ -135,3 +135,71 @@ def test_voltage_messages_show_both_readings(station_path):
     s["V_agilent_V"] = 0.5
     faults, _ = safety.check(s, lim, current_cmd=0.0, current_on_for_s=0.0, gap_s=0.0, sample_interval_s=5.0)
     assert any("Agilent +0.5000 V" in f and "potentiostat +0.1500 V" in f for f in faults)
+
+
+# ---- 500 mA ceiling without the booster range
+
+def _station_with_range(tmp_path, station_path, i_range):
+    """A copy of the fixture bench (station + calibrations) with another VSP-300 I range."""
+    import shutil
+    bench = tmp_path / "bench"
+    shutil.copytree(station_path.parent, bench)
+    s = bench / "station.toml"
+    s.write_text(s.read_text().replace('vsp300_i_range = "booster"', f'vsp300_i_range = "{i_range}"'))
+    return s
+
+
+def _recipe_at(tmp_path, quick_recipe, density):
+    r = tmp_path / "r.toml"
+    r.write_text(quick_recipe.read_text().replace("current_density_mA_cm2 = 15.625",
+                                                  f"current_density_mA_cm2 = {density}"))
+    return r
+
+
+def test_current_range_problem_only_spares_the_booster():
+    from daq3.core.config import current_range_problem
+    assert current_range_problem("booster", 5.0) is None
+    for rng in ("1A", "100mA", "10mA"):
+        assert current_range_problem(rng, 0.5) is None
+        assert current_range_problem(rng, -0.5) is None
+        assert "booster" in current_range_problem(rng, 0.501)
+        assert "booster" in current_range_problem(rng, -0.6)
+
+
+@pytest.mark.parametrize("i_range, density, blocked", [
+    ("1A", 7.8125, False),      # 0.500 A at 64 cm² is allowed
+    ("1A", 7.9, True),          # 0.506 A is not
+    ("booster", 15.625, False),  # 1 A with the booster
+])
+def test_plan_blocks_over_500_mA_without_booster(tmp_path, station_path, quick_recipe, i_range, density, blocked):
+    s = _station_with_range(tmp_path, station_path, i_range)
+    r = _recipe_at(tmp_path, quick_recipe, density)
+    *_, p = load_everything(s, r)
+    hit = [x for x in p.problems if "booster" in x]
+    assert bool(hit) == blocked, p.problems
+    if blocked:
+        with pytest.raises(ValueError, match="Plan has problems"):
+            execute_run(s, r, tmp_path / "runs", fake=True, clock=FakeClock(0))
+
+
+def test_sweep_table_column_over_500_mA_is_blocked(tmp_path, station_path, quick_recipe):
+    """One high-current column in a per-step density list is enough to block Start."""
+    s = _station_with_range(tmp_path, station_path, "1A")
+    r = _recipe_at(tmp_path, quick_recipe, "[5.0, 10.0]")        # 0.32 A, then 0.64 A at 64 cm²
+    *_, p = load_everything(s, r)
+    assert not p.ok
+    assert any("640 mA" in x and "booster" in x for x in p.problems), p.problems
+
+
+def test_driver_refuses_cp_over_500_mA_without_booster():
+    from daq3.drivers.biologic_vsp300 import VSP300
+    v = VSP300("USB0", 1, "/nowhere", FakeClock(0), i_range="1A")
+    with pytest.raises(ValueError, match="booster"):
+        v.start_cp(0.6, 10, -0.3, 1.5)
+
+
+def test_check_vsp_refuses_cp_over_500_mA_without_booster(tmp_path, station_path, capsys):
+    from daq3.apps.cli import main
+    rc = main(["check", "vsp", "--station", str(station_path), "--i-range", "1A", "--cp-A", "0.6"])
+    assert rc == 1
+    assert "REFUSED" in capsys.readouterr().out
