@@ -14,6 +14,7 @@ For the lab PC (Windows). Everything below runs from the repo folder.
    (to `C:\EC-Lab Development Package`) and the USB driver.
 3. Check `station.toml` (or the **Admin** tab in the GUI). It holds the instrument addresses and channels.
    The VSP-300 is on USB at `"USB0"`, current range `"booster"`, **bandwidth 3** (5 runs away on the booster).
+   On any other current range, every current over 500 mA is refused (manual, sweep table, `check vsp --cp-A`).
 
 
 ## 2. Before each run

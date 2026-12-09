@@ -28,10 +28,23 @@ POTENTIOSTATS = ("vsp300", "none")
 EXTRA_KINDS = ("RES", "FRES", "VDC")          # 2-wire ohms, 4-wire ohms, DC volts
 VSP_I_RANGES = ("booster", "1A", "100mA", "10mA")      # auto-range isn't allowed in CP
 TIMEOUT_ACTIONS = ("warn", "abort")
+NON_BOOSTER_MAX_A = 0.5     # without the booster's range, refuse any current command above this
 
 
 class ConfigError(ValueError):
     """A setting is missing, the wrong type, or out of range."""
+
+
+def current_range_problem(i_range: str, current_A: float) -> str | None:
+    """Why a current command can't run on this VSP-300 I range, or None if it can.
+
+    Only the booster range may command more than 500 mA; every other range
+    (1A, 100mA, 10mA) refuses it before anything reaches the instrument.
+    """
+    if i_range != "booster" and abs(current_A) > NON_BOOSTER_MAX_A:
+        return (f"{abs(current_A) * 1000:.4g} mA is over {NON_BOOSTER_MAX_A * 1000:g} mA, which needs the VSP-300 "
+                f"I range \"booster\" (station I range is \"{i_range}\")")
+    return None
 
 
 # --------------------------------------------------------------------------- helpers

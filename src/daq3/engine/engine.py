@@ -17,7 +17,8 @@ from pathlib import Path
 
 from daq3 import __version__
 from daq3.core.clock import FakeClock, RealClock
-from daq3.core.config import StationConfig, as_dict, load_recipe, load_station, parse_recipe
+from daq3.core.config import (StationConfig, as_dict, current_range_problem, load_recipe, load_station,
+                              parse_recipe)
 from daq3.core.pumps import load_pump_calibration
 from daq3.core.thermistor import load_extra_calibrations, load_thermistor_calibration
 from daq3.core.electrochem import soc
@@ -246,6 +247,8 @@ def build_manual_step(a: ManualAction, ctx: RunContext):
         mag = abs(float(p["current_A"]))
         if not 0 < mag <= lim.max_current_A:
             raise ValueError(f"Current must be between 0 and {lim.max_current_A:g} A")
+        if why := current_range_problem(cfg.instruments.vsp300_i_range, mag):
+            raise ValueError(why[0].upper() + why[1:])
         tol = float(p.get("tolerance_C", recipe.setup.charge_balance_tolerance_C))
         if a.kind == "return_charge":
             q = ctx.charge.charge_C

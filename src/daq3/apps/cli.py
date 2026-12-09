@@ -130,6 +130,11 @@ def cmd_check(a) -> int:
         import dataclasses
         cfg = dataclasses.replace(cfg, instruments=dataclasses.replace(cfg.instruments, **over))
         print("Overrides for this check:", over)
+    if a.cp_A and a.what in ("vsp", "all"):    # refuse before connecting to anything
+        from daq3.core.config import current_range_problem
+        if why := current_range_problem(cfg.instruments.vsp300_i_range, a.cp_A):
+            print(f"REFUSED: --cp-A {a.cp_A:g}: {why}. Pass --i-range booster or lower the current.")
+            return 1
     therm, _ = load_thermistor_calibration(cfg.thermistor_calibration, cfg.agilent.slot, cfg.agilent.thermistors)
     extra_cals, uncal = load_extra_calibrations(cfg.thermistor_calibration, cfg.agilent.extra)
     clock = RealClock()

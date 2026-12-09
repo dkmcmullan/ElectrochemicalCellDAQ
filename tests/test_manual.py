@@ -95,3 +95,21 @@ def test_abort_ends_a_manual_session(station_path, quick_recipe, tmp_path):
     assert outcome == "ABORTED_BY_USER"
     con = reader.open_ro(folder)
     assert reader.status(con)["engine_state"] == "DONE"
+
+
+def test_manual_current_over_500_mA_needs_booster(station_path, quick_recipe, tmp_path):
+    import shutil
+    bench = tmp_path / "bench"
+    shutil.copytree(station_path.parent, bench)
+    st = bench / "station.toml"
+    st.write_text(st.read_text().replace('vsp300_i_range = "booster"', 'vsp300_i_range = "1A"'))
+    folder, outcome = run_session(st, quick_recipe, tmp_path, [
+        (ManualAction("apply_current", {"current_A": -0.6, "duration_s": 10}), 0.2),
+        (ManualAction("apply_current", {"current_A": 0.5, "duration_s": 5}), 0.5),    # at the limit: runs
+        (EndManual(), 0.1),
+    ])
+    con = reader.open_ro(folder)
+    refused = [e for e in reader.events_since(con) if e["kind"] == "manual_refused"]
+    assert len(refused) == 1 and "booster" in refused[0]["message"]
+    assert outcome == "COMPLETE"
+    assert len([s for s in steps_of(folder) if s["kind"] == "constant_current"]) == 1
