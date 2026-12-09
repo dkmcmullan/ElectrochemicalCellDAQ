@@ -49,15 +49,18 @@ python -m daq3 gui --recipe recipes/flow_sweep_draft8.toml
 
 1. **Save recipe as…** a new file (e.g. `recipes/<your name>_<date>.toml`) so the template stays untouched.
 2. **Test setup** tab: run name and notes, cell area, electrolyte concentrations, volumes and starting SOC, and
-   the experiment: **side A flows** (mL/min, in order, comma-separated), **side B flows** (leave blank to
-   match side A, or give one per step, e.g. A `15` and B `6`), cycles per flow, current density, EIS
-   (`off` / `each_flow` / `each_cycle`).
+   the experiment: cycles per column and EIS (`off` / `each_flow` / `each_cycle`). Below that is the
+   **sweep table**: one column per step, run left to right, with rows for side A flow, side B flow (mL/min),
+   current density (mA/cm²) and half-cycle length (minutes; leave blank to use the Sequence tab's
+   *First-half duration*). Use **Add column** / **Remove column** / **Move** to edit it.
 3. **Sequence** tab: timings in minutes. The step list below updates as you type and shows the total time
    (the default draft8 recipe is about 22–39 h). Anything marked **✖ PROBLEM** blocks Start; fix it first.
-   For each flow the study runs: set flow → equilibrate → EIS → first half (constant current) → rest →
+   For each column the study runs: set flows → equilibrate → EIS → first half (constant current) → rest →
    return to zero net charge → EIS.
 4. **Save recipe**, then **Start run**. The window switches to **Live monitor**.
-   The status bar shows the current step, what it's waiting for, and time remaining.
+   The status bar shows the current step, what it's waiting for, and time remaining. The Live monitor is a
+   3×2 grid: outlet − inlet ΔT (cell and jackets) | latest EIS, side A | side B temperatures, voltage | current.
+   The **EIS history** tab shows every sweep so far (scroll down), plus HFR and R_pol over time.
 5. Use the **Event log** to type notes into the run (they're timestamped and saved).
 
 The run ends on its own (state **COMPLETE**) and the report is built automatically.

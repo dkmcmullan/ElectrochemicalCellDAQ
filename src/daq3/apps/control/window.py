@@ -3,7 +3,7 @@
     python -m daq3 gui --fake                       # simulated instruments
     python -m daq3 gui --fake --recipe recipes/flow_sweep_draft8.toml
 
-Tabs: Test setup, Sequence (the recipe), Live monitor, Event log, Manual (manual sessions,
+Tabs: Test setup, Sequence (the recipe), Live monitor, EIS history, Event log, Manual (manual sessions,
 pump calibration), Admin (station.toml).
 
 Commands go to the engine's queue (Start, Abort, Note). Everything shown comes
@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (QApplication, QDoubleSpinBox, QFileDialog, QFrame
 
 from daq3.apps.control.bench_tabs import AdminTab, ManualTab
 from daq3.apps.control.feed import RunFeed, last_final_charge
-from daq3.apps.control.forms import SEQUENCE_FORM, SETUP_FORM, read_tree, to_toml
-from daq3.apps.control.tabs import LogTab, MonitorTab, SequenceTab, SetupTab, hms
+from daq3.apps.control.forms import SEQUENCE_FORM, SETUP_FORM, read_tree, sweep_to_recipe, to_toml
+from daq3.apps.control.tabs import EisHistoryTab, LogTab, MonitorTab, SequenceTab, SetupTab, hms
 from daq3.core.config import parse_station, update_toml
 from daq3.core.pumps import load_pump_calibration, write_pump_calibration
 from daq3.core.thermistor import load_thermistor_calibration
@@ -107,6 +107,7 @@ class ControlWindow(QMainWindow):
         self.status.abort.clicked.connect(self.abort_run)
         self.setup_tab, self.sequence_tab = SetupTab(), SequenceTab()
         self.monitor_tab, self.log_tab = MonitorTab(), LogTab()
+        self.eis_tab = EisHistoryTab()
         self.manual_tab, self.admin_tab = ManualTab(), AdminTab()
         self.log_tab.note_added.connect(lambda text: self.engine.commands.put(Note(text)))
         self.manual_tab.start_session.connect(self.start_manual)
@@ -118,7 +119,8 @@ class ControlWindow(QMainWindow):
         self.admin_tab.revert_requested.connect(self.load_station)
         self.tabs = QTabWidget()
         for w, name in ((self.setup_tab, "Test setup"), (self.sequence_tab, "Sequence"),
-                        (self.monitor_tab, "Live monitor"), (self.log_tab, "Event log"),
+                        (self.monitor_tab, "Live monitor"), (self.eis_tab, "EIS history"),
+                        (self.log_tab, "Event log"),
                         (self.manual_tab, "Manual"), (self.admin_tab, "Admin")):
             self.tabs.addTab(w, name)
 
@@ -167,6 +169,7 @@ class ControlWindow(QMainWindow):
 
     def current_recipe(self) -> dict:
         d = read_tree(SETUP_FORM, self.setup_tab.tree, self.recipe_dict)
+        d = sweep_to_recipe(self.setup_tab.sweep.cells(), d)
         return read_tree(SEQUENCE_FORM, self.sequence_tab.form.tree, d)
 
     def _edited(self):
@@ -343,6 +346,7 @@ class ControlWindow(QMainWindow):
             self.feed.close()
         self.feed = feed
         self.monitor_tab.clear()
+        self.eis_tab.clear()
         self.log_tab.clear()
 
     # ------------------------------------------------------------------ polling
@@ -366,6 +370,10 @@ class ControlWindow(QMainWindow):
                 self.sequence_tab.show_run(self.feed.steps, st)
                 t_now = self.feed.samples[-1]["t_run_s"] if self.feed.samples else 0
                 self.monitor_tab.set_current_regions(self.feed.steps, t_now)
+            if len(self.feed.spectra) != len(self.eis_tab.cards):      # a new sweep (or a new feed)
+                sweeps = self.feed.eis_rows()
+                self.monitor_tab.show_eis(sweeps[-1] if sweeps else None)
+                self.eis_tab.show_sweeps(sweeps)
         self._update_status()
 
     def _run_finished(self):

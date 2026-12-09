@@ -1,6 +1,7 @@
 """Recipe <-> editable parameter trees (pyqtgraph ParameterTree).
 
-The Test setup tab edits WHAT ([run] [cell] [electrolyte] [setup]); the Sequence
+The Test setup tab edits WHAT ([run] [cell] [electrolyte] [setup], with the flows and
+current densities in a sweep table, see sweep_from_recipe/sweep_to_recipe); the Sequence
 tab edits WHEN ([sequence] [eis]). Both trees read from and write back to one
 recipe dict, which is saved as TOML. Durations are shown in minutes and stored
 in seconds. Keys the forms don't show (e.g. setup.template) are kept unchanged.
@@ -47,10 +48,8 @@ SETUP_FORM: list[tuple[str, list[Field]]] = [
         Field(("electrolyte", "B", "n_e"), "Electrons per reaction", "int"),
         Field(("electrolyte", "B", "initial_soc"), "Initial SOC (fraction)", "float", {"step": 0.01, "decimals": 3})]),
     ("Experiment", [
-        Field(("setup", "flows_ml_min"), "Side A flows (mL/min, in order)", "flows"),
-        Field(("setup", "flows_B_ml_min"), "Side B flows (blank = same as A)", "flows"),
-        Field(("setup", "cycles_per_flow"), "Cycles per flow", "int"),
-        Field(("setup", "current_density_mA_cm2"), "Current density", "float", {"suffix": " mA/cm²", "step": 0.5, "decimals": 4}),
+        # Flows and current density are edited in the sweep table below the tree (SweepTable).
+        Field(("setup", "cycles_per_flow"), "Cycles per column", "int"),
         Field(("setup", "first_soc_direction"), "First half-cycle SOC direction", "choice", {"limits": [-1, 1]}),
         Field(("setup", "charge_balance_tolerance_C"), "Charge-balance tolerance", "float", {"suffix": " C", "step": 0.1}),
         Field(("setup", "pre_pump_soak"), "Pump-off soak first", "bool"),
@@ -64,7 +63,8 @@ SEQUENCE_FORM: list[tuple[str, list[Field]]] = [
     ("Pump startup", [Field(("sequence", "pump_startup_observe_s"), "Observe for", "minutes")]),
     _eq("initial_equilibrate", "Initial equilibration"),
     _eq("subsequent_equilibrate", "Equilibration (later flows/cycles)"),
-    ("Half-cycle", [Field(("sequence", "half_cycle_s"), "First-half duration", "minutes")]),
+    ("Half-cycle", [Field(("sequence", "half_cycle_s"), "First-half duration (default for blank sweep cells)",
+                           "minutes")]),
     _eq("inter_half_rest", "Rest between halves"),
     _eq("post_eis_recovery", "Recovery after EIS"),
     ("EIS", [Field(("eis", "ocv_min_s"), "OCV minimum wait", "minutes"),
@@ -201,6 +201,58 @@ def read_tree(form, tree: Parameter, recipe: dict) -> dict:
             elif f.kind == "strlist":
                 v = [x.strip() for x in str(v).split(",") if x.strip()]
             _set(out, f.path, v)
+    return out
+
+
+SWEEP_ROWS = (("flows_ml_min", "Side A flow (mL/min)"), ("flows_B_ml_min", "Side B flow (mL/min)"),
+              ("current_density_mA_cm2", "Current density (mA/cm²)"),
+              ("half_cycles_s", "Half-cycle length (min, blank = default)"))
+OPTIONAL_ROW = 3          # the half-cycle row: blank cells mean "use the Sequence tab's default"
+
+
+def sweep_from_recipe(recipe: dict) -> list[list[float | None]]:
+    """The sweep table's rows from a recipe: [side A flows], [side B flows], [current densities],
+    [half-cycle minutes or None]. An empty side B list means "same as A"; a single current density
+    applies to every column; a half-cycle of 0 (or no list) means the Sequence tab's default."""
+    s = recipe.get("setup", {})
+    a = list(s.get("flows_ml_min") or [])
+    b = list(s.get("flows_B_ml_min") or a)
+    j = s.get("current_density_mA_cm2", [])
+    j = [j] * len(a) if isinstance(j, (int, float)) else list(j)
+    h = list(s.get("half_cycles_s") or [0] * len(a))
+    return [a, b, j, [x / 60 if x else None for x in h]]
+
+
+def _clean(x: float):
+    return int(x) if x == int(x) else x
+
+
+def sweep_to_recipe(rows: list[list[str]], recipe: dict) -> dict:
+    """Write the table's text cells (four rows, one column per step) into a copy of `recipe`.
+    Raises ValueError, naming the cell, for anything that isn't a positive number."""
+    out = copy.deepcopy(recipe)
+    values = []
+    for r, ((key, label), cells) in enumerate(zip(SWEEP_ROWS, rows)):
+        row = []
+        for c, text in enumerate(cells, start=1):
+            if r == OPTIONAL_ROW and not str(text).strip():
+                row.append(0)
+                continue
+            try:
+                v = float(str(text).strip())
+            except ValueError:
+                raise ValueError(f"Sweep table, {label}, column {c}: {text!r} is not a number") from None
+            if not v > 0:
+                raise ValueError(f"Sweep table, {label}, column {c}: must be greater than 0")
+            row.append(_clean(v))
+        values.append(row)
+    if not values[0]:
+        raise ValueError("Sweep table: add at least one column")
+    s = out.setdefault("setup", {})
+    s["flows_ml_min"], s["flows_B_ml_min"], s["current_density_mA_cm2"] = values[:3]
+    halves = [_clean(round(m * 60, 3)) for m in values[3]]           # minutes in the table, seconds in the file
+    if any(halves) or s.get("half_cycles_s"):
+        s["half_cycles_s"] = halves
     return out
 
 

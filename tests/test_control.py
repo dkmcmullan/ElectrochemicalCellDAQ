@@ -34,22 +34,49 @@ def test_forms_round_trip_the_recipe(app, quick_recipe):
     assert out == recipe
 
 
-def test_forms_edit_minutes_and_flows(app, quick_recipe):
+def test_forms_edit_minutes(app, quick_recipe):
     recipe = tomllib.loads(quick_recipe.read_text())
     seq = build_tree(SEQUENCE_FORM, recipe)
     seq.child("Half-cycle").child("sequence/half_cycle_s").setValue(15)        # minutes
-    setup = build_tree(SETUP_FORM, recipe)
-    setup.child("Experiment").child("setup/flows_ml_min").setValue("10, 7.5")
-    out = read_tree(SETUP_FORM, setup, read_tree(SEQUENCE_FORM, seq, recipe))
+    out = read_tree(SEQUENCE_FORM, seq, recipe)
     assert out["sequence"]["half_cycle_s"] == 900
-    assert out["setup"]["flows_ml_min"] == [10, 7.5]
-    assert out["setup"]["flows_B_ml_min"] == []                                 # blank = same as A
-    setup.child("Experiment").child("setup/flows_B_ml_min").setValue("4, 3")
-    assert read_tree(SETUP_FORM, setup, recipe)["setup"]["flows_B_ml_min"] == [4, 3]
-    setup.child("Experiment").child("setup/flows_B_ml_min").setValue("")
-    setup.child("Experiment").child("setup/flows_ml_min").setValue("ten")
-    with pytest.raises(ValueError, match="Flows"):
-        read_tree(SETUP_FORM, setup, recipe)
+
+
+def test_sweep_table_reads_and_writes_the_recipe(app, quick_recipe):
+    from daq3.apps.control.forms import sweep_from_recipe, sweep_to_recipe
+    from daq3.apps.control.tabs import SweepTable
+    recipe = tomllib.loads(quick_recipe.read_text())
+    # old-style recipe: side B [] = same as A, one current density for every column
+    assert sweep_from_recipe(recipe) == [[8, 12], [8, 12], [15.625, 15.625], [None, None]]
+    table = SweepTable()
+    table.load(recipe)
+    assert table.cells() == [["8", "12"], ["8", "12"], ["15.625", "15.625"], ["", ""]]
+    table.table.setCurrentCell(0, 1)
+    table.add_column()                                   # copies the selected column after it
+    table.table.item(0, 2).setText("20")
+    table.table.item(1, 2).setText("7.5")
+    table.table.item(2, 2).setText("40")
+    out = sweep_to_recipe(table.cells(), recipe)["setup"]
+    assert out["flows_ml_min"] == [8, 12, 20]
+    assert out["flows_B_ml_min"] == [8, 12, 7.5]
+    assert out["current_density_mA_cm2"] == [15.625, 15.625, 40]
+    assert "half_cycles_s" not in out                     # all blank: the file keeps the Sequence default only
+    table.table.item(3, 2).setText("2.5")                # minutes
+    out = sweep_to_recipe(table.cells(), recipe)["setup"]
+    assert out["half_cycles_s"] == [0, 0, 150]            # 0 = default
+    table.load({"setup": out})
+    assert table.cells()[3] == ["", "", "2.5"]
+    table.table.setCurrentCell(0, 2)
+    table.move_column(-1)
+    assert table.cells()[0] == ["8", "20", "12"]
+    table.remove_column()                                # removes the selected column (now 1)
+    assert table.cells()[0] == ["8", "12"]
+    table.table.item(2, 0).setText("ten")
+    with pytest.raises(ValueError, match="Current density.*column 1"):
+        sweep_to_recipe(table.cells(), recipe)
+    table.table.item(2, 0).setText("0")
+    with pytest.raises(ValueError, match="greater than 0"):
+        sweep_to_recipe(table.cells(), recipe)
 
 
 def test_window_runs_and_aborts_a_fake_run(app, root, tmp_path, bench):
@@ -174,3 +201,25 @@ def test_manual_number_boxes_accept_typing(app):
         pump(app, 0.05)
         assert getattr(m, name).value() == want, name
     m.close()
+
+
+def test_monitor_draws_jacket_dt_and_latest_eis(app):
+    from daq3.apps.control.tabs import EisHistoryTab, MonitorTab
+    m = MonitorTab()
+    row = lambda t, aux: {"t_run_s": t, "t_unix": 1.8e9 + t, "dT_A_K": 0.01, "aux": aux}      # noqa: E731
+    m.add_samples([row(0.0, {})])                                     # jackets appear later: backfilled
+    m.add_samples([row(5.0, {"T_jacketA_in_C": 21.0, "T_jacketA_out_C": 21.25,
+                             "T_jacketB_in_C": 22.0, "T_jacketB_out_C": 21.9})])
+    assert len(m.data["dT_jacketA_K"]) == len(m.data["t"]) == 2
+    assert m.data["dT_jacketA_K"][-1] == 0.25 and round(m.data["dT_jacketB_K"][-1], 6) == -0.1
+    spec = [{"freq_Hz": f, "re_ohm": 0.04 + 0.01 * k, "im_ohm": -0.002 * k} for k, f in enumerate((1e4, 1e2, 1))]
+    sweeps = [{"idx": i, "label": "EIS at OCV", "column": f"Column {i}", "t_run_s": 600.0 * i,
+               "result": {"hfr_ohm": 0.04, "r_pol_ohm": 0.02}, "spectrum": spec} for i in (3, 9)]
+    m.show_eis(sweeps[-1])
+    assert m.eis_idx == 9 and len(m.eis_curve.getData()[0]) == 3
+    h = EisHistoryTab()
+    h.show_sweeps(sweeps[:1])
+    h.show_sweeps(sweeps)                                             # adds only the new one
+    assert list(h.cards) == [3, 9] and len(h.hfr.getData()[0]) == 2
+    h.clear()
+    assert not h.cards
