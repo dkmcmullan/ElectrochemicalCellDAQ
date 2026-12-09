@@ -154,3 +154,23 @@ def test_latest_scan_updates_with_every_poll(app):
     assert m.values["T_ambient_C"].text() == "32.000"
     assert m.values["V_agilent_V"].text() == "0.30000"
     assert m.values["dV_mV"].text() == "5.00"
+
+
+def test_manual_number_boxes_accept_typing(app):
+    """A click used to land the cursor in the unit suffix, where typing was refused."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from daq3.apps.control.bench_tabs import ManualTab
+    m = ManualTab()
+    m.show()
+    m.activateWindow()
+    for name, txt, want in (("flow_a", "15", 15.0), ("flow_b", "6", 6.0), ("current", "-0.25", -0.25),
+                            ("return_mag", "0.5", 0.5)):
+        le = getattr(m, name).lineEdit()
+        QTest.mouseClick(le, Qt.LeftButton, Qt.NoModifier, QPoint(le.width() - 3, le.height() // 2))
+        pump(app, 0.05)
+        QTest.keyClicks(le, txt)
+        QTest.keyClick(le, Qt.Key_Tab)
+        pump(app, 0.05)
+        assert getattr(m, name).value() == want, name
+    m.close()
