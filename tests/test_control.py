@@ -208,9 +208,10 @@ def test_monitor_draws_jacket_dt_and_latest_eis(app):
     m = MonitorTab()
     row = lambda t, aux: {"t_run_s": t, "t_unix": 1.8e9 + t, "dT_A_K": 0.01, "aux": aux}      # noqa: E731
     m.add_samples([row(0.0, {})])                                     # jackets appear later: backfilled
-    m.add_samples([row(5.0, {"T_jacketA_in_C": 21.0, "T_jacketA_out_C": 21.25,
+    m.add_samples([row(5.0, {"R_jacketA_in_ohm": 11200.0, "R_spare_ohm": 50.0, "T_jacketA_in_C": 21.0, "T_jacketA_out_C": 21.25,
                              "T_jacketB_in_C": 22.0, "T_jacketB_out_C": 21.9})])
     assert len(m.data["dT_jacketA_K"]) == len(m.data["t"]) == 2
+    assert "R_jacketA_in_ohm" not in m.values and "R_spare_ohm" in m.values     # raw Ω only when uncalibrated
     assert m.data["dT_jacketA_K"][-1] == 0.25 and round(m.data["dT_jacketB_K"][-1], 6) == -0.1
     spec = [{"freq_Hz": f, "re_ohm": 0.04 + 0.01 * k, "im_ohm": -0.002 * k} for k, f in enumerate((1e4, 1e2, 1))]
     sweeps = [{"idx": i, "label": "EIS at OCV", "column": f"Column {i}", "t_run_s": 600.0 * i,

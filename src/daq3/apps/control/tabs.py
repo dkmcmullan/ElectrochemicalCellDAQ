@@ -445,7 +445,11 @@ class MonitorTab(QWidget):
         for key, _, _, nd in self.LATEST:
             v = last.get(key)
             self.values[key].setText("–" if v is None or not math.isfinite(v) else f"{v:.{nd}f}")
-        for key, v in (last.get("aux") or {}).items():
+        aux = last.get("aux") or {}
+        for key, v in aux.items():
+            # Raw resistance is still logged, but only shown when there's no calibrated temperature for it.
+            if key.startswith("R_") and f"T_{key[2:-len('_ohm')]}_C" in aux:
+                continue
             if key not in self.values:
                 lab = QLabel("–")
                 lab.setFont(self.mono)
