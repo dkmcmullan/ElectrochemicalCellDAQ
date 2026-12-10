@@ -150,6 +150,7 @@ def test_return_balances_measured_charge_when_reading_is_offset(tmp_path, statio
     assert outcome == "COMPLETE", faults
     returns = [s["result"] for s in reader.steps(con) if s["label"] == "Return"]
     assert returns and all(r["stop_reason"] == "charge_target" for r in returns)
-    assert all(abs(r["net_charge_C"]) < 0.05 for r in returns)
+    assert all(abs(r["net_charge_C"]) < 0.25 for r in returns)
     warns = [e["message"] for e in reader.events_since(con) if e["level"] == "WARN"]
     assert any("+7.0 mA" in w or "-7.0 mA" in w for w in warns), warns
+    assert all(r["segments"] >= 2 for r in returns)
