@@ -135,3 +135,22 @@ def test_voltage_messages_show_both_readings(station_path):
     s["V_agilent_V"] = 0.5
     faults, _ = safety.check(s, lim, current_cmd=0.0, current_on_for_s=0.0, gap_s=0.0, sample_interval_s=5.0)
     assert any("Agilent +0.5000 V" in f and "potentiostat +0.1500 V" in f for f in faults)
+
+
+def test_return_balances_measured_charge_when_reading_is_offset(tmp_path, station_path, quick_recipe):
+    """The potentiostat's current READING sits 7 mA off the command (as the booster does). The return
+    must end on the measured charge, not on commanded current x time (which left +14.7 C at 1 A, 35 min)."""
+    clock = FakeClock(0)
+    pot, scanner, pumps, bench = fake_instruments(station_path, quick_recipe, clock)
+    bench.i_read_offset_A = 0.007
+    folder, outcome = execute_run(station_path, quick_recipe, tmp_path / "runs", fake=True, clock=clock,
+                                  instruments=(pot, scanner, pumps, bench))
+    con = reader.open_ro(folder)
+    faults = [e["message"] for e in reader.events_since(con) if e["level"] == "FAULT"]
+    assert outcome == "COMPLETE", faults
+    returns = [s["result"] for s in reader.steps(con) if s["label"] == "Return"]
+    assert returns and all(r["stop_reason"] == "charge_target" for r in returns)
+    assert all(abs(r["net_charge_C"]) < 0.25 for r in returns)
+    warns = [e["message"] for e in reader.events_since(con) if e["level"] == "WARN"]
+    assert any("+7.0 mA" in w or "-7.0 mA" in w for w in warns), warns
+    assert all(r["segments"] >= 2 for r in returns)

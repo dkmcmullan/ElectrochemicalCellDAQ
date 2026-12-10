@@ -89,4 +89,7 @@ If the report is missing: `python -m daq3 report runs/<folder>`.
 
 - **Pump flow calibration is about 1 mA off** (seen at 8 mA commanded), so actual flows differ from the setpoints
   until the pumps are recalibrated (Manual tab → pump calibration).
+- **The booster's current reading sits about 7 mA off the command** (0.7 % at 1 A). The return step ends on
+  the *measured* charge, so it balances anyway and logs a warning with the offset. A booster calibration in
+  EC-Lab would remove it.
 - Thermistor calibration is `calibration/temperature_calibration.csv`, made with `tools/thermistor_cal.py`.

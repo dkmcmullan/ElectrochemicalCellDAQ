@@ -55,6 +55,7 @@ class FakeBench:
         self.dT = [0.0, 0.0]
         self.tank = [0.15, -0.10]          # tank offsets from ambient, K
         self.technique = None              # set by FakePotentiostat
+        self.i_read_offset_A = 0.0         # potentiostat current READING minus the real current
 
     # ---- model
     def ambient(self, t: float) -> float:
@@ -185,7 +186,8 @@ class FakePotentiostat:
             self.b.advance_to(t)
             i = tech["current"] if tech["kind"] == "CP" else 0.0   # held through the end instant
             v = self.b.ocv() + i * self.b.R_OHM + self.b.eta + 0.5e-3 + self.b.rng.gauss(0, 20e-6)
-            out.append(PotPoint(t, v, i, tech["id"], tech["kind"]))
+            i_read = i + self.b.i_read_offset_A if tech["kind"] == "CP" else 0.0
+            out.append(PotPoint(t, v, i_read, tech["id"], tech["kind"]))
             if tech["kind"] == "CP" and not last and not tech["v_min"] <= v <= tech["v_max"]:
                 tech["end"], tech["reason"] = t, "voltage_limit"
                 tech["final_sent"] = True
