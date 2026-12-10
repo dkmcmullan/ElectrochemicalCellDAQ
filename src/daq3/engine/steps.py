@@ -278,11 +278,19 @@ class Equilibrate(Step):
 class ConstantCurrent(Step):
     """Constant current for a fixed time, or until the net charge reaches a target.
 
-    For a charge target the duration is computed up front, so the potentiostat
-    ends the step exactly (v2 caught it between 5 s scans). The instrument also
-    enforces the cell-voltage limits; hitting one ends the run.
+    A fixed time is enforced by the potentiostat itself. A charge target is
+    closed-loop on the MEASURED charge (the same integral that defines Q and SOC):
+    the end time is re-predicted from the measured average current after every
+    scan, and when it falls before the next scan the engine waits for that exact
+    moment and stops the current. Ending on the commanded current instead left a
+    residual whenever the reading and the command disagree (a 7 mA offset at
+    1 A over a 35 min half-cycle is ~15 C). The instrument still carries a
+    backstop duration (plan + 5 % + 60 s) and the cell-voltage limits.
     """
     kind = "constant_current"
+    BACKSTOP_FRACTION = 0.05     # charge target: instrument timeout = plan x (1 + this) + BACKSTOP_S
+    BACKSTOP_S = 60.0
+    STOP_GUARD_S = 2.0           # stop without scanning if the target falls this close after the next scan
 
     def __init__(self, current_A: float, label: str, duration_s: float | None = None,
                  return_to_charge_C: float | None = None, tolerance_C: float = 1.0):
@@ -298,7 +306,8 @@ class ConstantCurrent(Step):
 
     def rule(self):
         if self.target is not None:
-            return f"{self.current_A:+.3f} A until net charge = {self.target:g} C (±{self.tolerance_C:g} C)"
+            return (f"{self.current_A:+.3f} A until measured net charge = {self.target:g} C "
+                    f"(±{self.tolerance_C:g} C)")
         return f"{self.current_A:+.3f} A for {_mins(self.duration_s)}"
 
     def estimate(self, p):
@@ -319,21 +328,32 @@ class ConstantCurrent(Step):
     def run(self, ctx):
         pot = ctx.station.pot
         lim = ctx.cfg.limits
-        if self.target is not None:
-            duration = (self.target - ctx.charge.charge_C) / self.current_A
-            if duration <= 0:
-                ctx.event("INFO", "skip", f"{self.label}: already at target charge")
-                return {"charge_C": ctx.charge.charge_C, "duration_s": 0.0, "stop_reason": "already_balanced"}
-        else:
-            duration = self.duration_s
         q_start = ctx.charge.charge_C
+        if self.target is not None:
+            planned = (self.target - q_start) / self.current_A
+            if planned <= 0:
+                ctx.event("INFO", "skip", f"{self.label}: already at target charge")
+                return {"charge_C": q_start, "duration_s": 0.0, "stop_reason": "already_balanced"}
+            duration = planned * (1 + self.BACKSTOP_FRACTION) + self.BACKSTOP_S
+        else:
+            planned = duration = self.duration_s
         pot.start_cp(self.current_A, duration, lim.cell_voltage_min_V, lim.cell_voltage_max_V)
         start = ctx.clock.now()
         ctx.current_started(self.current_A)
-        end = start + duration
+        end = start + duration                  # when the instrument stops by itself
+        stop_at = start + planned               # charge target: refined from measured current
+        on_target = False
         try:
             while True:
-                left = end - ctx.clock.now()
+                if self.target is not None:
+                    stop_at = self._predict_stop(ctx, start, q_start, stop_at, end)
+                    if stop_at <= ctx.next_sample + self.STOP_GUARD_S:
+                        ctx.wait_until(stop_at)
+                        if pot.running():
+                            pot.stop()
+                            on_target = True
+                        break
+                left = (stop_at if self.target is not None else end) - ctx.clock.now()
                 ctx.tick(f"{self.current_A:+.3f} A, {_mins(max(left, 0))} left, Q = {ctx.charge.charge_C:+.2f} C",
                          wake_at=end + 0.5)
                 if not pot.running():
@@ -342,18 +362,38 @@ class ConstantCurrent(Step):
             pot.stop()
             ctx.current_stopped()
             ctx.drain_potentiostat()
-        reason = pot.stop_reason() or "stopped"
+        reason = "charge_target" if on_target else (pot.stop_reason() or "stopped")
         result = {"charge_C": ctx.charge.charge_C - q_start, "net_charge_C": ctx.charge.charge_C,
-                  "duration_s": ctx.clock.now() - start, "planned_s": duration, "stop_reason": reason}
+                  "duration_s": ctx.clock.now() - start, "planned_s": planned, "stop_reason": reason}
         if reason == "voltage_limit":
             raise Fault(f"{self.label}: cell voltage limit reached; potentiostat stopped the current")
         if reason == "overload":
             raise Fault(f"{self.label}: potentiostat reported saturation/overflow and was stopped; "
                         "check the cell leads before applying current again")
-        if self.target is not None and abs(ctx.charge.charge_C - self.target) > self.tolerance_C:
-            raise Fault(f"{self.label}: charge residual {ctx.charge.charge_C - self.target:+.3f} C exceeds "
-                        f"±{self.tolerance_C:g} C")
+        if self.target is not None:
+            residual = ctx.charge.charge_C - self.target
+            if abs(residual) > self.tolerance_C:
+                raise Fault(f"{self.label}: charge residual {residual:+.3f} C exceeds ±{self.tolerance_C:g} C "
+                            f"(stopped by: {reason})")
+            i_meas = result["charge_C"] / result["duration_s"] if result["duration_s"] > 0 else 0.0
+            result["I_measured_avg_A"] = i_meas
+            offset = i_meas - self.current_A
+            if abs(offset) > 0.005 * abs(self.current_A) + 1e-3:
+                ctx.warn(f"{self.label}: measured current averaged {i_meas:+.4f} A for a {self.current_A:+.4f} A "
+                         f"command ({offset * 1000:+.1f} mA); return balanced on the measured charge",
+                         key="current_reading_offset")
         return result
+
+    def _predict_stop(self, ctx, start: float, q_start: float, previous: float, end: float) -> float:
+        """When the measured net charge will reach the target, from this step's measured average current.
+        Keeps the previous estimate until there is a sensible reading."""
+        t_last = ctx.charge.last_t
+        if t_last is None or t_last <= start + 1.0:
+            return min(previous, end)
+        i_meas = (ctx.charge.charge_C - q_start) / (t_last - start)
+        if i_meas * self.current_A <= 0 or abs(i_meas) < 0.5 * abs(self.current_A):
+            return min(previous, end)            # nonsense reading: the backstop and residual check still apply
+        return min(t_last + (self.target - ctx.charge.charge_C) / i_meas, end)
 
 
 # --------------------------------------------------------------------------- EIS

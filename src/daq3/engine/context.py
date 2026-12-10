@@ -152,6 +152,11 @@ class RunContext:
                 self.event("WARN", "ignored_command", f"Ignored {type(cmd).__name__} while a run is active")
 
     # ---- helpers for steps
+    def wait_until(self, t: float) -> None:
+        """Sleep until engine time t without scanning (still honours Abort and Note)."""
+        while self.clock.now() < t:
+            self._wait(t)
+
     def window(self, seconds: float, since_t_run: float = -1.0) -> list[dict]:
         """Samples from the last `seconds`, ignoring anything before `since_t_run`
         (steps pass their own start, so a window never mixes in the previous step, as in v2)."""

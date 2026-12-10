@@ -33,6 +33,11 @@ class ChargeCounter:
     _last_i: float = 0.0
     _last_technique: int | None = None
 
+    @property
+    def last_t(self) -> float | None:
+        """Time of the newest point integrated so far (engine clock)."""
+        return self._last_t
+
     def add(self, points: list[PotPoint]) -> float:
         """Add new PotPoints; return the charge they contributed."""
         before = self.charge_C
